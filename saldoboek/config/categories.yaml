@@ -1,113 +1,176 @@
 # Standaard categorieën voor SaldoBoek
-# Format: naam, type (inkomsten/uitgaven), beschrijving
+# Format: naam, type (inkomsten/uitgaven/intern), beschrijving, kleur
+
+# INTERNE OVERBOEKINGEN
+# Deze categorieën zijn voor geld dat tussen je eigen rekeningen beweegt.
+# Ze worden in de rapportage als "intern" gemarkeerd en uitgesloten van netto berekeningen.
+intern:
+  - naam: "Interne overboeking"
+    beschrijving: "Geldoverboeking tussen je eigen rekeningen (spaar naar betaal of andersom)"
+    kleur: "#6B7280" # Grijs - neutraal
+    icon: "🔄"
+
+# REGEL: Interne overboekingen zijn NOOIT echte inkomsten of uitgaven!
+# Ze verplaatsen alleen geld tussen je eigen rekeningen.
 
 uitgaven:
   # Basis uitgaven
   - naam: "Zorgverzekering"
     beschrijving: "Premies en eigen bijdragen zorgverzekering"
-  
+    kleur: "#EF4444" # Rood
+
   - naam: "Huur/Woonlasten"
     beschrijving: "Huur, servicekosten, nutsvoorzieningen"
-  
+    kleur: "#EF4444"
+
   - naam: "Boodschappen"
     beschrijving: "Dagelijkse boodschappen en huishoudelijke artikelen"
-  
+    kleur: "#EF4444"
+
   - naam: "Vervoer"
     beschrijving: "Openbaar vervoer, taxi, benzine"
-  
+    kleur: "#EF4444"
+
   - naam: "Zorgkosten"
     beschrijving: "Medische kosten, apotheek, hulpmiddelen"
-  
+    kleur: "#EF4444"
+
   - naam: "Kleding"
     beschrijving: "Kleding en schoenen"
-  
+    kleur: "#EF4444"
+
   - naam: "Recreatie"
     beschrijving: "Hobby, sport, entertainment"
-  
+    kleur: "#EF4444"
+
   - naam: "Telefoon/Internet"
     beschrijving: "Abonnementen communicatie"
-  
+    kleur: "#EF4444"
+
   - naam: "Overig uitgaven"
     beschrijving: "Overige uitgaven"
+    kleur: "#EF4444"
 
   # Uitgebreide uitgaven categorieën
   - naam: "Verzekeringen"
     beschrijving: "Inboedel, aansprakelijkheid, auto verzekering"
-  
+    kleur: "#EF4444"
+
   - naam: "Huishouden"
     beschrijving: "Schoonmaakmiddelen, reparaties, gereedschap"
-  
+    kleur: "#EF4444"
+
   - naam: "Persoonlijke verzorging"
     beschrijving: "Kapper, cosmetica, tandarts"
-  
+    kleur: "#EF4444"
+
   - naam: "Onderwijs/Cursussen"
     beschrijving: "Boeken, cursussen, opleidingen"
-  
+    kleur: "#EF4444"
+
   - naam: "Abonnementen"
     beschrijving: "Netflix, Spotify, kranten, tijdschriften"
-  
+    kleur: "#EF4444"
+
   - naam: "Restaurants/Horeca"
     beschrijving: "Restaurants, cafés, takeaway"
-  
+    kleur: "#EF4444"
+
   - naam: "Cadeaus/Feesten"
     beschrijving: "Verjaardagscadeaus, feesten, donaties"
-  
-  - naam: "Sparen/Beleggen"
-    beschrijving: "Spaarrekening, beleggingen, pensioenpremie"
-  
+    kleur: "#EF4444"
+
   - naam: "Belastingen"
     beschrijving: "Inkomstenbelasting, gemeentelijke belastingen"
-  
+    kleur: "#EF4444"
+
   - naam: "Bankkosten"
     beschrijving: "Rekeningkosten, creditcard kosten"
-  
+    kleur: "#EF4444"
+
   - naam: "Huisdieren"
     beschrijving: "Voer, dierenarts, verzorging"
-  
+    kleur: "#EF4444"
+
   - naam: "Tuin/Balkon"
     beschrijving: "Planten, tuinonderhoud, gereedschap"
-  
+    kleur: "#EF4444"
+
   - naam: "Zakgeld"
     beschrijving: "Pin, Geldmaat"
-  
+    kleur: "#EF4444"
+
+  - naam: "Kerk"
+    beschrijving: "Kerkelijke bijdragen, collecten"
+    kleur: "#EF4444"
+
+  - naam: "Vakantie"
+    beschrijving: "Vakantie uitgaven"
+    kleur: "#EF4444"
+
+  - naam: "Uitvaartverzekering"
+    beschrijving: "Premies uitvaartverzekering"
+    kleur: "#EF4444"
+
+  - naam: "Bewindvoering"
+    beschrijving: "Kosten bewindvoerder"
+    kleur: "#EF4444"
+
+  # DEPRECATED - gebruik "Interne overboeking" i.p.v.
   - naam: "Sparen/Overboeken"
-    beschrijving: "Overboekingen naar spaarrekening en andere eigen rekeningen"
+    beschrijving: "[VERPLAATS NAAR INTERNE OVERBOEKING] Overboekingen naar spaarrekening"
+    kleur: "#9CA3AF"
+    vervangen_door: "Interne overboeking"
 
 inkomsten:
   # Basis inkomsten
   - naam: "AOW/Pensioen"
     beschrijving: "AOW, pensioenuitkeringen"
-  
+    kleur: "#22C55E" # Groen
+
   - naam: "Toeslagen"
     beschrijving: "Zorgtoeslag, huurtoeslag, etc."
-  
+    kleur: "#22C55E"
+
   - naam: "Rente"
     beschrijving: "Rente op spaargeld"
-  
+    kleur: "#22C55E"
+
   - naam: "Overig inkomsten"
     beschrijving: "Overige inkomsten"
-  
-  - naam: "Overboekingen ontvangen"
-    beschrijving: "Overboekingen van eigen spaarrekening naar betaalrekening"
+    kleur: "#22C55E"
 
   # Uitgebreide inkomsten categorieën
   - naam: "Werk/Salaris"
     beschrijving: "Salaris, freelance inkomsten"
-  
+    kleur: "#22C55E"
+
   - naam: "Uitkeringen"
     beschrijving: "WW, bijstand, WAO/WIA"
-  
+    kleur: "#22C55E"
+
   - naam: "Dividend"
     beschrijving: "Dividend van aandelen en beleggingen"
-  
+    kleur: "#22C55E"
+
   - naam: "Verkoop"
     beschrijving: "Verkoop van spullen, Marktplaats"
- 
+    kleur: "#22C55E"
+
   - naam: "Terugbetalingen instantie"
     beschrijving: "Terugbetalingen van overheid, zorgverzekeraar, belastingdienst etc."
+    kleur: "#22C55E"
 
   - naam: "Terugbetalingen privé"
     beschrijving: "Terugbetalingen van familie/vrienden zoals via Tikkie of betaalverzoek"
-      
+    kleur: "#22C55E"
+
   - naam: "Geschenken"
     beschrijving: "Geldgeschenken, erfenis"
+    kleur: "#22C55E"
+
+  # DEPRECATED - gebruik "Interne overboeking" i.p.v.
+  - naam: "Overboekingen ontvangen"
+    beschrijving: "[VERPLAATS NAAR INTERNE OVERBOEKING] Overboekingen van spaarrekening"
+    kleur: "#9CA3AF"
+    vervangen_door: "Interne overboeking"

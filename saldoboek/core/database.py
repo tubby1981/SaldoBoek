@@ -42,13 +42,21 @@ class DatabaseManager:
                 config = yaml.safe_load(f)
 
             categories = []
+            # Verwerk intern categorieën (interne overboekingen)
+            for cat in config.get("intern", []):
+                categories.append((cat["naam"], "intern", cat.get("beschrijving", "")))
+
             # Verwerk uitgaven categorieën
             for cat in config.get("uitgaven", []):
-                categories.append((cat["naam"], "uitgaven", cat["beschrijving"]))
+                categories.append(
+                    (cat["naam"], "uitgaven", cat.get("beschrijving", ""))
+                )
 
             # Verwerk inkomsten categorieën
             for cat in config.get("inkomsten", []):
-                categories.append((cat["naam"], "inkomsten", cat["beschrijving"]))
+                categories.append(
+                    (cat["naam"], "inkomsten", cat.get("beschrijving", ""))
+                )
 
             return categories
         except Exception as e:
