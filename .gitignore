@@ -1,6 +1,13 @@
 # Database-bestand
 saldoboek/data/database.db
 
+# Database-backups en -artefacten (NOOIT in git: financiële data)
+*.db.back*
+*.db-backup*
+back-*.db
+saldoboek/data/*.db
+saldoboek/core/data/
+
 # Runtime-instellingen (bevatten persoonlijke paden)
 config/settings.yaml
 
