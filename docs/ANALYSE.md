@@ -33,17 +33,18 @@ in de GUI-laag (enige uitzondering was `gui/app.py`, inmiddels gefixt).
 - **Actie**: uit git halen, `.gitignore` uitbreiden (`*.db`, `*.db.back*`,
   `back-*.db`, `core/data/`), historie schonen (git filter-repo/BFG).
 
-### 2.2 Migratie 003 is kapot 🔴
-- Vanaf regel 44 staat code op module-niveau maar refereren naar `cur`/`conn`
+### 2.2 Migratie 003 was kapot — ✅ Gerepareerd (deze sessie)
+- Vanaf regel 44 stond code op module-niveau maar refereren naar `cur`/`conn`
   (lokaal aan `migrate()`) → `NameError` bij elke poging.
-- `run_migrations_on_startup()` faalt daardoor; de GUI ving dit af met
-  "Migraties mislukt" (nou: `logger.warning`).
-- **Actie**: code teruginspringen in `migrate()`.
+- **Oplevering**: 002 en 003 herschreven (idiootent, logging, rollback bij
+  fout); nieuwe migratie 004 garandeert de interne categorie; runner
+  garandeert nu eerst het schema. Getest op kopie + verse DB.
 
-### 2.3 Migratie 002 is deels een no-op 🔴
-- `INSERT OR IGNORE INTO categorieen (naam, type, beschrijving)` zonder
-  `gebruiker_id` terwijl de kolom `NOT NULL` is → geverifieerd rowcount 0.
-- De categorie "Interne overboeking" wordt dus stilzwijgend niet toegevoegd.
+### 2.3 Migratie 002 was een deeltje no-op — ✅ Gerepareerd (deze sessie)
+- `INSERT OR IGNORE INTO categorieen (...)` zonder `gebruiker_id` terwijl
+  de kolom `NOT NULL` is → stilzwijgend geen effect.
+- **Oplevering**: 002 voegt de categorie nu per gebruiker toe; 004 herstelt
+  installaties waar 002 als toegepast gemarkeerd staat.
 
 ### 2.4 GUI-bugs (nu gefixt — zie hoofdstuk 4)
 - `main_window.py`: `dialog.exec() != dialog.accepted` vergelijk met signaal

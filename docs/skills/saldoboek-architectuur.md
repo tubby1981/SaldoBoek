@@ -76,6 +76,9 @@ if dialog.exec() != QDialog.DialogCode.Accepted:   # nooit `dialog.accepted`!
 
 ## Huidige bekende valkuilen (december 2026)
 
+0. **Verplichte skills**: lees ook `docs/skills/git-workflow.md` (commits,
+   releases, data-security) en `docs/skills/upgrades-en-migraties.md`
+   (schema-wijzigingen én migraties) voordat je wijzigingen maakt.
 1. `core/` bevat nog CLI-code (`input()`/`print()`) — raak die methodes niet
    aan tenzij het refactor-plan (Deel A) wordt uitgevoerd.
 2. Geld is nog `float` overal — bij nieuwe sommaties het Decimal-plan

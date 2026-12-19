@@ -35,10 +35,14 @@ Het formaat is gebaseerd op [Keep a Changelog](https://keepachangelog.com/nl-NL/
 - **Rapporten-weergave** - map openen via `QDesktopServices` i.p.v.
   `os.system` (shell-injectie-risico, cross-platform)
 - **Logging** - `print()` vervangen door `logging` in GUI-entrypoint
+- **Database-upgrades** - migraties 002 en 003 gerepareerd (003 crashte met
+  een NameError; 002 voegde de interne categorie niet toe omdat
+  `gebruiker_id` ontbrak); nieuwe migratie 004 garandeert de categorie ook
+  op installaties waar 002 als toegepast gemarkeerd staat; migration-runner
+  garandeert nu eerst het schema (werkte ook op verse installaties)
 - **Opruiming** - debug-scripts `debug_db.py` en `fix_datas.py` verwijderd
 
 ### Bekende problemen (zie docs/REFACTOR-PLAN.md)
-- Migratie 003 is kapot (NameError) en 002 is deels een no-op — P0 om te repareren
 - Financiële database-backups worden door git getrackt — uit git halen vóór release
 - Geldbedragen nog als float opgeslagen (Decimal-migratie gepland)
 

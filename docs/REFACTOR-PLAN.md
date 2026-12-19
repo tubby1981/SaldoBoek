@@ -59,8 +59,9 @@ P1 = deze sprint, P2 = volgende, P3 = wanneer tijd.
 
 ### P0 — direct
 1. **Financiële DB's uit git** + `.gitignore` uitbreiden + historie schonen.
-2. **Migratie 003 repareren** (inspringen in `migrate()`); **002** fixen
-   (`gebruiker_id` mee-INSERT-en of per-gebruiker draaien).
+2. ~~**Migratie 003 repareren**; **002** fixen~~ ✅ **GEDAAN** (december 2026):
+   002/003 herschreven + reparatie-migratie 004 + runner garandeert schema;
+   getest op kopie van live-DB en verse DB's.
 
 ### P1 — deze sprint
 3. **Geld: float → Decimal** (of integers in cents). Schema, parsers,
