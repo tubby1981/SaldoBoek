@@ -228,6 +228,7 @@ class CategoryService:
             if nieuwe_categorie and nieuwe_categorie != oude_categorie:
                 self._categorizer.update_transaction_category(
                     {
+                        "id": row["id"],
                         "datum": row["datum"],
                         "omschrijving": row["omschrijving"],
                         "bedrag": row["bedrag"],
@@ -321,6 +322,7 @@ class CategoryService:
             if nieuwe_categorie and nieuwe_categorie != oude_categorie:
                 self._categorizer.update_transaction_category(
                     {
+                        "id": row["id"],
                         "datum": row["datum"],
                         "omschrijving": row["omschrijving"],
                         "bedrag": row["bedrag"],
@@ -381,6 +383,7 @@ class CategoryService:
         for _, row in df.iterrows():
             self._categorizer.update_transaction_category(
                 {
+                    "id": row["id"],
                     "datum": row["datum"],
                     "omschrijving": row["omschrijving"],
                     "bedrag": row["bedrag"],

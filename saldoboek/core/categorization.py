@@ -102,8 +102,26 @@ class Categorizer:
         print(f"✓ Regel toegevoegd: '{zoekterm_lower}' → '{categorie}'")
 
     def update_transaction_category(self, item, categorie):
-        """Update categorie van transactie"""
+        """Update de categorie van een transactie.
 
+        Prefereert update op primary key (ID). Alleen wanneer geen ID
+        beschikbaar is, valt terug op (datum, omschrijving, bedrag); die
+        fallback kan bij duplicaten meerdere rijen raken en is daarom alleen
+        bedoeld voor legacy CLI-paden.
+        """
+        transaction_id = item.get("id")
+        if transaction_id is not None:
+            self.db.update_transaction_category_by_id(
+                transaction_id, categorie, self.gebruiker_id
+            )
+            logger.debug(
+                "Transactie %s gecategoriseerd als '%s'", transaction_id, categorie
+            )
+            return
+
+        logger.warning(
+            "Transactie-update zonder ID; val terug op (datum, omschrijving, bedrag)"
+        )
         self.db.execute(
             """
             UPDATE transacties
@@ -118,7 +136,6 @@ class Categorizer:
                 self.gebruiker_id,
             ),
         )
-        print(f"✓ Transactie gecategoriseerd als '{categorie}'")
 
     def manage_categories(self, gebruiker_id):
         """Categorieën beheren"""
