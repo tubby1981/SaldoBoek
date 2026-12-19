@@ -4,6 +4,46 @@ Alle opmerkelijke wijzigingen aan SaldoBoek worden in dit bestand gedocumenteerd
 
 Het formaat is gebaseerd op [Keep a Changelog](https://keepachangelog.com/nl-NL/1.0.0/).
 
+## [Unreleased] - 2026-12-19
+
+### Toegevoegd
+- **Instellingen-systeem** - SettingsManager (YAML), SettingsService (DB) en
+  instellingen-dialoog met tabbladen (algemeen, mappen, thema, IBAN's)
+- **Database-migraties** - `MigrationRunner` met ingebouwde migraties die bij
+  opstarten automatisch draaien
+- **Interne categorieën** - categorie-type `intern` voor interne overboekingen
+  (categories.yaml + database-laag)
+- **UserService** - service-laag voor gebruiker-beheer; GUI heeft geen directe
+  database-toegang meer
+- **Transactieoverzicht** - sorteerbare tabel (datum aflopend), kleur- en
+  icooncodering per categorietype, storno-uitsluiting bij rapportage
+- **Rapportage** - verbeterde inkomsten/uitgaven/overzicht-sheets; rapporten
+  bevatten nu de gebruikersnaam
+- **Documentatie** - `docs/ANALYSE.md`, `docs/REFACTOR-PLAN.md`, agent-skills
+  en herbruikbare prompts (`docs/skills/`, `docs/prompts/`)
+
+### Fixed
+- **GUI crasht niet meer direct na gebruikersselectie** - vergelijking met
+  `QDialog.DialogCode.Accepted` i.p.v. het `accepted`-signaal
+- **Categoriseer-dialoog** - ontbrekende `_on_category_changed`-handler
+  toegevoegd (AttributeError bij openen); waarschuwing voor interne
+  overboekingen werkt weer
+- **Statistieken** - foutmeldingen zijn nu zichtbaar via een statuslabel
+  i.p.v. een crash op een niet-bestaand widget
+- **Gebruikersselectie** - ID's via `Qt.UserRole` i.p.v. tekst-parsing
+  (werkte niet voor namen met " (" erin); foutafhandeling toegevoegd
+- **Rapporten-weergave** - map openen via `QDesktopServices` i.p.v.
+  `os.system` (shell-injectie-risico, cross-platform)
+- **Logging** - `print()` vervangen door `logging` in GUI-entrypoint
+- **Opruiming** - debug-scripts `debug_db.py` en `fix_datas.py` verwijderd
+
+### Bekende problemen (zie docs/REFACTOR-PLAN.md)
+- Migratie 003 is kapot (NameError) en 002 is deels een no-op — P0 om te repareren
+- Financiële database-backups worden door git getrackt — uit git halen vóór release
+- Geldbedragen nog als float opgeslagen (Decimal-migratie gepland)
+
+---
+
 ## [1.0.0] - 2024-XX-XX
 
 ### Toegevoegd
