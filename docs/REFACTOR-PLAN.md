@@ -58,7 +58,9 @@ P1 = deze sprint, P2 = volgende, P3 = wanneer tijd.
 ## Deel B — Refactor-advies (geprioriteerd)
 
 ### P0 — direct
-1. **Financiële DB's uit git** + `.gitignore` uitbreiden + historie schonen.
+1. ~~**Financiële DB's uit git** + `.gitignore` uitbreiden + historie schonen~~
+   ✅ **GEDAAN** (december 2026): untracken + filter-repo + force push;
+   zie ANALYSE.md §2.1 voor restpunten (GitHub Support, release-assets).
 2. ~~**Migratie 003 repareren**; **002** fixen~~ ✅ **GEDAAN** (december 2026):
    002/003 herschreven + reparatie-migratie 004 + runner garandeert schema;
    getest op kopie van live-DB en verse DB's.

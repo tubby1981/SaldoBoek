@@ -43,8 +43,11 @@ Het formaat is gebaseerd op [Keep a Changelog](https://keepachangelog.com/nl-NL/
 - **Opruiming** - debug-scripts `debug_db.py` en `fix_datas.py` verwijderd
 
 ### Bekende problemen (zie docs/REFACTOR-PLAN.md)
-- Financiële database-backups worden door git getrackt — uit git halen vóór release
 - Geldbedragen nog als float opgeslagen (Decimal-migratie gepland)
+
+### Beveiliging
+- Financiële database-backups uit git-history verwijderd (filter-repo +
+  force push); `.gitignore` uitgebreid zodat dit niet meer kan gebeuren
 
 ---
 

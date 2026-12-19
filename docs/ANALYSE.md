@@ -25,13 +25,14 @@ in de GUI-laag (enige uitzondering was `gui/app.py`, inmiddels gefixt).
 
 ## 2. Kritieke bevindingen (P0)
 
-### 2.1 Financiële data in git 🔴
-- `saldoboek/data/back-database.db` en `saldoboek/data/database.db.back20260416`
-  bevatten **2.196 echte transacties** (gebruikers `willine`, `tromp`).
-- `saldoboek/core/data/database.db` (leeg) is ook git-getrackt.
-- `.gitignore` dekt alleen `saldoboek/data/database.db`, niet backups.
-- **Actie**: uit git halen, `.gitignore` uitbreiden (`*.db`, `*.db.back*`,
-  `back-*.db`, `core/data/`), historie schonen (git filter-repo/BFG).
+### 2.1 Financiële data in git — ✅ OPGELOST (deze sessie)
+- `back-database.db` en `database.db.back20260416` (2.196 echte transacties)
+  uit tracking verwijderd (`git rm --cached`, lokale bestanden intact)
+- Historie herschreven met `git filter-repo` en geforceerd gepusht
+  (main + tags v1.0.0–v1.3.0); `.gitignore` uitgebreid
+- Restpunten: GitHub Support voor cache/fork-purge overwegen; oude
+  release-assets controleren; backup-bundle `/tmp/saldoboek-pre-cleanup.bundle`
+  bevat oude historie — verwijderen na verificatie
 
 ### 2.2 Migratie 003 was kapot — ✅ Gerepareerd (deze sessie)
 - Vanaf regel 44 stond code op module-niveau maar refereren naar `cur`/`conn`
