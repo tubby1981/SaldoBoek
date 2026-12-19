@@ -16,7 +16,9 @@ class ReportWorker(QThread):
     finished = Signal(str)
     error = Signal(str)
 
-    def __init__(self, report_service, report_type, jaar, gebruiker_id):
+    def __init__(
+        self, report_service, report_type, jaar, gebruiker_id, gebruiker_naam=None
+    ):
         """
         Initialiseer ReportWorker.
 
@@ -25,12 +27,14 @@ class ReportWorker(QThread):
             report_type: Type rapport
             jaar: Jaar voor rapport
             gebruiker_id: Gebruiker ID
+            gebruiker_naam: Naam van de gebruiker (optioneel)
         """
         super().__init__()
         self._report_service = report_service
         self._report_type = report_type
         self._jaar = jaar
         self._gebruiker_id = gebruiker_id
+        self._gebruiker_naam = gebruiker_naam
 
     def run(self):
         """Genereer rapport in achtergrond thread."""
@@ -39,7 +43,7 @@ class ReportWorker(QThread):
 
             # Gebruik ReportService voor daadwerkijke generatie
             success, result = self._report_service.generate_report(
-                self._report_type, self._jaar, self._gebruiker_id
+                self._report_type, self._jaar, self._gebruiker_id, self._gebruiker_naam
             )
 
             if success:
@@ -86,6 +90,7 @@ class ReportsViewModel(QObject):
         self._transaction_service = transaction_service
         self._report_service = None  # Wordt ingeschakeld via set_report_service
         self._gebruiker_id = None
+        self._gebruiker_naam = None
         self._worker = None
         self._last_filepath = None
 
@@ -100,9 +105,10 @@ class ReportsViewModel(QObject):
             ("alles", "Alles (Volledig Rapport)"),
         ]
 
-    def set_gebruiker_id(self, gebruiker_id: int) -> None:
+    def set_gebruiker_id(self, gebruiker_id: int, gebruiker_naam: str = None) -> None:
         """Stel de gebruiker ID in en laad beschikbare jaren."""
         self._gebruiker_id = gebruiker_id
+        self._gebruiker_naam = gebruiker_naam
         self._load_available_years()
 
     def set_report_service(self, report_service) -> None:
@@ -167,7 +173,11 @@ class ReportsViewModel(QObject):
         self.generation_started.emit()
 
         self._worker = ReportWorker(
-            self._report_service, report_type, jaar, self._gebruiker_id
+            self._report_service,
+            report_type,
+            jaar,
+            self._gebruiker_id,
+            self._gebruiker_naam,
         )
         self._worker.progress.connect(self.generation_progress)
         self._worker.finished.connect(self._on_generation_finished)

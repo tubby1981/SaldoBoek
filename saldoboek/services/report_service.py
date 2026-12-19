@@ -2,7 +2,11 @@
 
 import logging
 import os
+import re
 from datetime import datetime
+from pathlib import Path
+
+from saldoboek.config.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 
@@ -10,16 +14,19 @@ logger = logging.getLogger(__name__)
 class ReportService:
     """Service voor rapportage-gerelateerde operaties."""
 
-    def __init__(self, db_manager, transaction_service):
+    def __init__(self, db_manager, transaction_service, settings=None):
         """
         Initialiseer ReportService.
 
         Args:
             db_manager: DatabaseManager instantie
             transaction_service: TransactionService instantie
+            settings: SettingsManager instantie (optioneel). Als niet meegegeven,
+                     wordt een nieuwe aangemaakt die de settings telkens opnieuw leest.
         """
         self._db = db_manager
         self._transaction_service = transaction_service
+        self._settings = settings if settings is not None else SettingsManager()
 
     def get_available_report_types(self) -> list:
         """
@@ -38,7 +45,9 @@ class ReportService:
             ("alles", "Alles (Volledig Rapport)"),
         ]
 
-    def generate_report(self, report_type: str, jaar: int, gebruiker_id: int) -> tuple:
+    def generate_report(
+        self, report_type: str, jaar: int, gebruiker_id: int, gebruiker_naam: str = None
+    ) -> tuple:
         """
         Genereer een rapport en sla het op.
 
@@ -46,6 +55,7 @@ class ReportService:
             report_type: Type rapport (overzicht, maandelijks, etc.)
             jaar: Jaar voor het rapport
             gebruiker_id: Gebruiker ID
+            gebruiker_naam: Naam van de gebruiker (optioneel, voor bestandsnaam)
 
         Returns:
             Tuple van (success: bool, filepath: str of error_message: str)
@@ -56,21 +66,23 @@ class ReportService:
         """
         logger.info("Start rapport generatie: type=%s, jaar=%d", report_type, jaar)
 
-        # Haal transacties op
+        # Haal transacties op (exclusief gestorneerde transacties)
         df = self._transaction_service.get_transactions(
-            filters={"jaar": jaar}, gebruiker_id=gebruiker_id
+            filters={"jaar": jaar}, gebruiker_id=gebruiker_id, exclude_storno=True
         )
 
         if df is None or df.empty:
             raise ValueError("Geen transacties gevonden voor dit jaar")
 
         # Genereer rapport
-        filepath = self._create_report(report_type, df, jaar)
+        filepath = self._create_report(report_type, df, jaar, gebruiker_naam)
 
         logger.info("Rapport gegenereerd: %s", filepath)
         return (True, filepath)
 
-    def _create_report(self, report_type: str, df, jaar: int) -> str:
+    def _create_report(
+        self, report_type: str, df, jaar: int, gebruiker_naam: str = None
+    ) -> str:
         """
         Creëer het Excel rapport.
 
@@ -78,6 +90,7 @@ class ReportService:
             report_type: Type rapport
             df: DataFrame met transacties
             jaar: Jaar voor het rapport
+            gebruiker_naam: Naam van de gebruiker (optioneel, voor bestandsnaam)
 
         Returns:
             Pad naar het gegenereerde bestand
@@ -133,13 +146,26 @@ class ReportService:
         else:
             raise ValueError(f"Onbekend rapport type: {report_type}")
 
-        # Bepaal output pad
-        output_dir = os.path.expanduser("~/Documents/SaldoBoek")
-        os.makedirs(output_dir, exist_ok=True)
+        # Bepaal output pad (export path is al volledig, bv. Documenten/SaldoBoek/Exports)
+        output_dir = self._settings.get_export_path()
+        logger.info("Export path from settings: %s", output_dir)
+        logger.info(
+            "Settings export path value: %s",
+            self._settings._settings.get("export", {}).get("path"),
+        )
+        output_dir.mkdir(parents=True, exist_ok=True)
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"SaldoBoek_{report_type}_{jaar}_{timestamp}.xlsx"
-        filepath = os.path.join(output_dir, filename)
+        if gebruiker_naam:
+            # Sanitize username for use in filename (replace spaces and special chars)
+            safe_username = re.sub(r"[^a-zA-Z0-9_-]", "_", gebruiker_naam)
+            filename = (
+                f"SaldoBoek_{safe_username}_{report_type}_{jaar}_{timestamp}.xlsx"
+            )
+        else:
+            filename = f"SaldoBoek_{report_type}_{jaar}_{timestamp}.xlsx"
+        filepath = str(output_dir / filename)
+        logger.info("Full filepath: %s", filepath)
 
         wb.save(filepath)
 
@@ -152,7 +178,7 @@ class ReportService:
         Returns:
             Pad naar de SaldoBoek output folder
         """
-        return os.path.expanduser("~/Documents/SaldoBoek")
+        return str(self._settings.get_export_path())
 
     def open_output_folder(self) -> None:
         """Open de output folder in de file explorer."""
