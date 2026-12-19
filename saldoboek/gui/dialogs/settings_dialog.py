@@ -267,17 +267,37 @@ class SettingsDialog(QDialog):
             self._export_folder_input.setText(str(export_path))
 
     def _on_theme_changed(self, index):
-        """Pas thema direct aan bij dropdown selectie."""
+        """Preview het thema bij dropdown-selectie (sla NIET op).
+
+        De keuze wordt pas definitief in _on_save via ThemeManager.set_theme;
+        bij annuleren herstelt done() het opgeslagen thema.
+        """
         theme_map = {0: "light", 1: "dark", 2: "auto"}
         theme = theme_map.get(index, "auto")
-        ThemeManager.set_theme(theme, app=QApplication.instance())
+        ThemeManager.apply_preview(theme)
 
         # Herbuild UI met nieuwe kleuren - forceer complete reset
         self._rebuild_ui_for_theme()
 
+    def done(self, result):
+        """Bij annuleren/sluiten zonder opslaan: herstel het opgeslagen thema."""
+        if result != QDialog.DialogCode.Accepted:
+            ThemeManager.apply_preview(ThemeManager.get_theme())
+        super().done(result)
+
+    def _preview_is_dark(self):
+        """Bepaal of de huidige (thema)-selectie dark mode betekent."""
+        theme_map = {0: "light", 1: "dark", 2: "auto"}
+        theme = theme_map.get(self._theme_combo.currentIndex(), "auto")
+        if theme == "dark":
+            return True
+        if theme == "light":
+            return False
+        return ThemeManager._is_system_dark_mode()
+
     def _rebuild_ui_for_theme(self):
-        """Herbouw UI elementen met actuele themakleuren."""
-        is_dark = ThemeManager.is_dark_mode()
+        """Herbouw UI elementen met de kleuren van de themaselectie."""
+        is_dark = self._preview_is_dark()
         text_color = "#E5E7EB" if is_dark else "#4B5563"
         muted_color = "#9CA3AF" if is_dark else "#6B7280"
         frame_bg = "#2D2D2D" if is_dark else "#F3F4F6"

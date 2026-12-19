@@ -62,7 +62,7 @@ class UncategorizedViewModel(QObject):
                 self._gebruiker_id
             )
             self._transactions = df.to_dict("records")
-            self.transactions_loaded.emit(self._transactions)
+            self.transactions_loaded.emit(list(self._transactions))
 
             # Laad categorieën (als tuples: naam, type, beschrijving)
             self._categories = self._category_service.get_all_categories(
@@ -86,6 +86,13 @@ class UncategorizedViewModel(QObject):
     def get_uncategorized_count(self):
         """Geef het aantal ongecategoriseerde transacties."""
         return len(self._transactions)
+
+    def get_transactions(self):
+        """Geef een kopie van de ongecategoriseerde transacties.
+
+        Een kopie zodat een ontvanger de interne state niet kan muteren.
+        """
+        return list(self._transactions)
 
     def get_current_transaction(self):
         """Geef de huidige transactie."""
@@ -157,8 +164,8 @@ class UncategorizedViewModel(QObject):
                 if self._current_index >= len(self._transactions):
                     self._current_index = max(0, len(self._transactions) - 1)
 
-                # Emit updates
-                self.transactions_loaded.emit(self._transactions)
+                # Emit updates (kopie, niet de interne lijst-referentie)
+                self.transactions_loaded.emit(list(self._transactions))
                 if self._transactions:
                     self.current_transaction_changed.emit(
                         self._transactions[self._current_index]

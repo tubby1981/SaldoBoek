@@ -6,7 +6,6 @@ import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -70,16 +69,8 @@ class ImportView(QWidget):
         file_frame.setObjectName("file_frame")
         file_layout = QVBoxLayout(file_frame)
 
-        # Bank type dropdown (for display only, actual parsing auto-detects)
-        bank_layout = QHBoxLayout()
-        bank_label = QLabel("Bank type:")
-        bank_layout.addWidget(bank_label)
-        self._bank_combo = QComboBox()
-        self._bank_combo.setObjectName("bank_combo")
-        self._bank_combo.addItems(["Auto-detecteren", "Rabobank", "SNS Bank"])
-        bank_layout.addWidget(self._bank_combo)
-        bank_layout.addStretch()
-        file_layout.addLayout(bank_layout)
+        # Banktype wordt automatisch gedetecteerd uit het bestand; geen
+        # handmatige selectie nodig (oude combobox was dode code).
 
         # Account type selection for SNS/other banks
         account_layout = QHBoxLayout()
@@ -207,6 +198,7 @@ class ImportView(QWidget):
         self._progress_bar.setVisible(False)
         self._import_btn.setEnabled(True)
         self._select_btn.setEnabled(True)
+        self._clear_btn.setEnabled(True)
 
         if aantal > 0:
             self._status_label.setText(
@@ -232,6 +224,7 @@ class ImportView(QWidget):
         self._progress_bar.setVisible(False)
         self._import_btn.setEnabled(True)
         self._select_btn.setEnabled(True)
+        self._clear_btn.setEnabled(True)
         self._status_label.setText(f"Fout bij importeren: {fout_bericht}")
 
     def _on_files_changed(self, files):

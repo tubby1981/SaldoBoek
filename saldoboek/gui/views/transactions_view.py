@@ -260,11 +260,12 @@ class TransactionsView(QWidget):
         )
 
         # Link signals
-        self._viewmodel.potential_links_found.connect(self._on_potential_links_found)
         self._viewmodel.link_completed.connect(self._on_link_completed)
         self._viewmodel.unlink_completed.connect(self._on_unlink_completed)
         self._viewmodel.linked_info_loaded.connect(self._on_linked_info_loaded)
         self._linked_info_pending = None  # Wacht op info voor click actie
+        # Map categorienaam -> type, voor kleurcodering in de tabel
+        self._categorie_type_map = {}
 
     # ViewModel signal handlers
 
@@ -376,6 +377,8 @@ class TransactionsView(QWidget):
         }
 
         for cat_name, tx_count, cat_type in categories_with_counts:
+            # Onthoud het type per categorie voor kleurcodering in de tabel
+            self._categorie_type_map[cat_name] = cat_type
             if tx_count == 0:
                 display_text = f"{cat_name} (leeg)"
             else:
@@ -517,32 +520,24 @@ class TransactionsView(QWidget):
             saldo = trans.get("saldo_voor", 0)
             self._table.setItem(row, 6, QTableWidgetItem(f"€{saldo:,.2f}"))
 
-            # Categorie - met kleurcodering op basis van type
+            # Categorie - kleurcodering op basis van type (map uit viewmodel)
             categorie = str(trans.get("categorie", "Ongecategoriseerd"))
             categorie_item = QTableWidgetItem(categorie)
 
+            cat_type = self._categorie_type_map.get(categorie)
+            if cat_type is None and categorie in (
+                "Sparen/Overboeken",
+                "Overboekingen ontvangen",
+            ):
+                cat_type = "intern"  # legacy interne categorieën
+
             if categorie == "Ongecategoriseerd":
                 categorie_item.setForeground(QColor(156, 163, 175))  # Grijs
-            elif categorie == "Interne overboeking":
+            elif cat_type == "inkomsten":
+                categorie_item.setForeground(QColor(34, 197, 94))  # Groen
+            elif cat_type == "intern":
                 categorie_item.setForeground(QColor(156, 163, 175))  # Grijs
                 categorie_item.setText(f"🔄 {categorie}")
-            elif categorie in [
-                "Werk/Salaris",
-                "Uitkeringen",
-                "Toeslagen",
-                "Rente",
-                "Overig inkomsten",
-                "AOW/Pensioen",
-                "Terugbetalingen privé",
-                "Geschenken",
-                "Dividend",
-                "Verkoop",
-                "Terugbetalingen instantie",
-            ]:
-                categorie_item.setForeground(QColor(220, 100, 100))  # Helder groen
-            elif categorie in ["Sparen/Overboeken", "Overboekingen ontvangen"]:
-                # Legacy internal categories - also mark as grey
-                categorie_item.setForeground(QColor(156, 163, 175))
 
             self._table.setItem(row, 7, categorie_item)
 
@@ -778,25 +773,23 @@ class TransactionsView(QWidget):
         """
         self._link_dialog = LinkTransactionsDialog(transaction, self._viewmodel, self)
         self._link_dialog.exec()
+        # De dialoog disconnected zichzelf in done(); hier ook het C++-
+        # object vrijgeven zodat het niet als kind van de view blijft hangen
+        self._link_dialog.deleteLater()
         self._link_dialog = None  # Cleanup after dialog closes
-
-    def _on_potential_links_found(self, matches):
-        """Handle potential links found van ViewModel."""
-        if hasattr(self, "_link_dialog") and self._link_dialog:
-            self._link_dialog.update_matches(matches)
 
     def _on_link_completed(self, trans_id_1, trans_id_2):
         """Handle link completed van ViewModel."""
         logger.info("Transacties gekoppeld: %d <-> %d", trans_id_1, trans_id_2)
         if hasattr(self, "_link_dialog") and self._link_dialog:
             self._link_dialog.accept()
-        QMessageBox.information(self, "Gekoppeld", f"Transacties zijn nu gekoppeld.")
+        QMessageBox.information(self, "Gekoppeld", "Transacties zijn nu gekoppeld.")
         self._viewmodel.refresh()
 
     def _on_unlink_completed(self, transaction_id):
         """Handle unlink completed van ViewModel."""
         logger.info("Transactie ontkoppeld: %d", transaction_id)
-        QMessageBox.information(self, "Ontkoppeld", f"De koppeling is verwijderd.")
+        QMessageBox.information(self, "Ontkoppeld", "De koppeling is verwijderd.")
         self._viewmodel.refresh()
 
     def _on_linked_info_loaded(self, info):
@@ -865,6 +858,14 @@ class LinkTransactionsDialog(QDialog):
         # Direct connect - signal comes directly to dialog, not via View
         viewmodel.potential_links_found.connect(self.update_matches)
         self._search_matches()
+
+    def done(self, result):
+        """Koppel los van het viewmodel bij sluiten (voorkomt signaal-lek)."""
+        try:
+            self._viewmodel.potential_links_found.disconnect(self.update_matches)
+        except (RuntimeError, TypeError):
+            pass
+        super().done(result)
 
     def _setup_ui(self):
         """Bouw de UI op."""

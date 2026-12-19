@@ -4,7 +4,7 @@ import logging
 import os
 from datetime import datetime
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, QThread, Signal
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ class ReportWorker(QThread):
     """Worker thread voor het genereren van rapporten."""
 
     progress = Signal(str)
-    finished = Signal(str)
+    completed = Signal(str)  # niet 'finished': dat shadowt QThread.finished
     error = Signal(str)
 
     def __init__(
@@ -48,7 +48,7 @@ class ReportWorker(QThread):
 
             if success:
                 self.progress.emit("Voltooid!")
-                self.finished.emit(result)
+                self.completed.emit(result)
             else:
                 self.error.emit(result)  # result bevat foutmelding
 
@@ -76,7 +76,6 @@ class ReportsViewModel(QObject):
     generation_progress = Signal(str)  # Status bericht
     generation_finished = Signal(str)  # filepath
     generation_error = Signal(str)  # Error bericht
-    output_folder_requested = Signal(str)  # Folder pad
 
     def __init__(self, transaction_service, parent=None):
         """
@@ -165,10 +164,11 @@ class ReportsViewModel(QObject):
             self.generation_error.emit("Geen gebruiker ingesteld")
             return
 
-        # Stop vorige worker als die nog draait
+        # Bescherming tegen dubbele generatie: quit()/wait() werken niet op
+        # een worker zonder event-loop, dus weigeren zolang er een loopt
         if self._worker is not None and self._worker.isRunning():
-            self._worker.quit()
-            self._worker.wait()
+            self.generation_error.emit("Er is al een rapport aan het genereren")
+            return
 
         self.generation_started.emit()
 
@@ -180,7 +180,7 @@ class ReportsViewModel(QObject):
             self._gebruiker_naam,
         )
         self._worker.progress.connect(self.generation_progress)
-        self._worker.finished.connect(self._on_generation_finished)
+        self._worker.completed.connect(self._on_generation_finished)
         self._worker.error.connect(self.generation_error)
         self._worker.start()
 
@@ -203,17 +203,3 @@ class ReportsViewModel(QObject):
         if self._report_service:
             return self._report_service.get_output_folder()
         return os.path.expanduser("~/Documents/SaldoBoek")
-
-    @Slot()
-    def open_output_folder(self) -> None:
-        """Open de output folder in de file explorer."""
-        folder = self.get_output_folder()
-        if os.path.exists(folder):
-            self.output_folder_requested.emit(folder)
-
-    def cancel_generation(self) -> None:
-        """Annuleer lopende rapport generatie."""
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.quit()
-            self._worker.wait()
-            logger.info("Rapport generatie geannuleerd")

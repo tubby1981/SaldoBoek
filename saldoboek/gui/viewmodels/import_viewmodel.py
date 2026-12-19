@@ -1,11 +1,47 @@
 """ImportViewModel - ViewModel voor transactie import."""
 
 import logging
-from typing import Optional
+import os
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QThread, Signal
 
 logger = logging.getLogger(__name__)
+
+
+class ImportWorker(QThread):
+    """Worker thread voor CSV-import; houdt de main thread vrij."""
+
+    progress = Signal(str)
+    completed = Signal(object)  # tuple (totaal, ongecategoriseerd) of int
+    error = Signal(str)
+
+    def __init__(self, service, files, gebruiker_id, account_type):
+        """
+        Initialiseer ImportWorker.
+
+        Args:
+            service: TransactionService instantie
+            files: List van bestandspaden
+            gebruiker_id: ID van de te importeren gebruiker
+            account_type: 'betaalrekening' of 'spaarrekening'
+        """
+        super().__init__()
+        self._service = service
+        self._files = files
+        self._gebruiker_id = gebruiker_id
+        self._account_type = account_type
+
+    def run(self):
+        """Voer de import uit in de achtergrond."""
+        try:
+            self.progress.emit("Start met importeren...")
+            resultaat = self._service.import_files(
+                self._files, self._gebruiker_id, self._account_type
+            )
+            self.completed.emit(resultaat)
+        except Exception as e:
+            logger.error("Import fout: %s", e)
+            self.error.emit(str(e))
 
 
 class ImportViewModel(QObject):
@@ -14,7 +50,7 @@ class ImportViewModel(QObject):
 
     Verantwoordelijk voor:
     - Selecteren van bestanden
-    - Starten van import via service
+    - Starten van import via service (in een worker thread)
     - Bijhouden van import voortgang
     - Resultaten tonen
 
@@ -40,21 +76,12 @@ class ImportViewModel(QObject):
         self._service = transaction_service
         self._gebruiker_id = None
         self._selected_files = []
-        self._bank_type = "auto"  # auto, rabobank, sns
         self._account_type = "betaalrekening"  # betaalrekening, spaarrekening
+        self._worker = None
 
     def set_gebruiker_id(self, gebruiker_id: int) -> None:
         """Stel de gebruiker ID in."""
         self._gebruiker_id = gebruiker_id
-
-    def set_bank_type(self, bank_type: str) -> None:
-        """
-        Stel het bank type in.
-
-        Args:
-            bank_type: 'auto', 'rabobank', of 'sns'
-        """
-        self._bank_type = bank_type
 
     def get_selected_files(self) -> list:
         """Geef de geselecteerde bestanden terug."""
@@ -96,7 +123,7 @@ class ImportViewModel(QObject):
         return len(self._selected_files)
 
     def start_import(self) -> None:
-        """Start de import van geselecteerde bestanden."""
+        """Start de import van geselecteerde bestanden (async, in worker)."""
         if not self._selected_files:
             self.import_error.emit("Geen bestanden geselecteerd")
             return
@@ -105,41 +132,30 @@ class ImportViewModel(QObject):
             self.import_error.emit("Geen service of gebruiker ingesteld")
             return
 
+        if self._worker is not None and self._worker.isRunning():
+            self.import_error.emit("Er loopt al een import")
+            return
+
         self.import_started.emit()
-        self.import_progress.emit("Start met importeren...")
 
-        try:
-            resultaat = self._service.import_files(
-                self._selected_files, self._gebruiker_id, self._account_type
-            )
+        self._worker = ImportWorker(
+            self._service,
+            list(self._selected_files),
+            self._gebruiker_id,
+            self._account_type,
+        )
+        self._worker.progress.connect(self.import_progress)
+        self._worker.completed.connect(self._on_worker_completed)
+        self._worker.error.connect(self.import_error)
+        self._worker.start()
 
-            if isinstance(resultaat, tuple):
-                totaal, ongecategoriseerd = resultaat
-                self.import_finished.emit(totaal, ongecategoriseerd)
-            else:
-                self.import_finished.emit(resultaat, [])
-
-        except Exception as e:
-            logger.error("Import fout: %s", str(e))
-            self.import_error.emit(str(e))
-
-    @Slot(str)
-    def on_file_selected(self, file_path: str) -> None:
-        """
-        Handle een nieuw geselecteerd bestand.
-
-        Args:
-            file_path: Pad naar het bestand
-        """
-        if file_path and file_path not in self._selected_files:
-            self._selected_files.append(file_path)
-            self.files_changed.emit(self._selected_files)
-
-    @Slot()
-    def on_import_completed(self) -> None:
-        """Reset de view nach import voltooiing."""
-        self._selected_files = []
-        self.files_changed.emit(self._selected_files)
+    def _on_worker_completed(self, resultaat) -> None:
+        """Handle resultaat van de import-worker."""
+        if isinstance(resultaat, tuple):
+            totaal, ongecategoriseerd = resultaat
+            self.import_finished.emit(totaal, ongecategoriseerd)
+        else:
+            self.import_finished.emit(resultaat, [])
 
     def get_file_names(self) -> list:
         """
@@ -148,8 +164,6 @@ class ImportViewModel(QObject):
         Returns:
             Lijst van bestandsnamen
         """
-        import os
-
         return [os.path.basename(f) for f in self._selected_files]
 
     def set_account_type(self, account_type: str) -> None:

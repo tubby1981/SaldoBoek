@@ -807,14 +807,13 @@ class UncategorizedView(QWidget):
 
     def _open_categorize_dialog(self, row):
         """Open de categoriseer dialoog voor een transactie."""
-        transactions = self._viewmodel._transactions
+        transactions = self._viewmodel.get_transactions()
         if row < 0 or row >= len(transactions):
             return
 
         transaction = transactions[row]
-        categories = (
-            self._viewmodel._categories
-        )  # Already tuples: (naam, type, beschrijving)
+        # Al tuples: (naam, type, beschrijving)
+        categories = self._viewmodel.get_categories()
         current_index = row
         total_count = len(transactions)
 

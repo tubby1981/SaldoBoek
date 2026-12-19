@@ -1,7 +1,6 @@
 """ReportService - Service layer voor rapportage operaties."""
 
 import logging
-import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -179,17 +178,3 @@ class ReportService:
             Pad naar de SaldoBoek output folder
         """
         return str(self._settings.get_export_path())
-
-    def open_output_folder(self) -> None:
-        """Open de output folder in de file explorer."""
-        folder = self.get_output_folder()
-        if os.path.exists(folder):
-            import platform
-
-            system = platform.system()
-            if system == "Windows":
-                os.startfile(folder)
-            elif system == "Darwin":
-                os.system(f"open '{folder}'")
-            else:
-                os.system(f"xdg-open '{folder}'")

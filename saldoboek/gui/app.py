@@ -94,6 +94,21 @@ class ThemeManager:
             cls._apply_theme(app, theme)
 
     @classmethod
+    def apply_preview(cls, theme, app=None):
+        """
+        Pas een thema alleen visueel toe (preview), zonder op te slaan.
+
+        Voor dialoog-previews: de keuze wordt pas definitief via
+        set_theme() wanneer de gebruiker opslaat.
+        """
+        if theme not in (cls.THEME_LIGHT, cls.THEME_DARK, cls.THEME_AUTO):
+            theme = cls.THEME_AUTO
+        if app is None:
+            app = QApplication.instance()
+        if app is not None:
+            cls._apply_theme(app, theme)
+
+    @classmethod
     def _is_system_dark_mode(cls):
         """
         Check of het besturingssysteem in dark mode staat.
