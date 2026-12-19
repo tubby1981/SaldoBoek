@@ -1,11 +1,14 @@
 """SaldoBoek GUI Application Entry Point"""
 
+import logging
 import os
 import sys
 
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
+
+logger = logging.getLogger(__name__)
 
 
 class ThemeManager:
@@ -187,9 +190,18 @@ def create_app():
 
 def run_app():
     """Main entry point for the GUI application."""
+    from saldoboek.migrations import run_migrations_on_startup
+
     from .main_window import MainWindow
 
     app = create_app()
+
+    # Voer database migrations uit voor evt. schema updates
+    try:
+        run_migrations_on_startup()
+    except Exception as e:
+        logger.warning("Migraties mislukt: %s", e)
+
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

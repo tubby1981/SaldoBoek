@@ -1,6 +1,9 @@
 # Database-bestand
 saldoboek/data/database.db
 
+# Runtime-instellingen (bevatten persoonlijke paden)
+config/settings.yaml
+
 # Export map (dynamische rapporten)
 export/
 
