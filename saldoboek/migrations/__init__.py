@@ -5,7 +5,6 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from saldoboek.core.database import DB_PATH
 from saldoboek.migrations.builtin import migrate as builtin_migrate
 
 logger = logging.getLogger(__name__)
@@ -60,7 +59,7 @@ class MigrationRunner:
             if migration_file.stem in applied:
                 continue
 
-            logger.info(f"Uitvoeren migratie: {migration_file.name}")
+            logger.info("Uitvoeren migratie: %s", migration_file.name)
             try:
                 import importlib.util
 
@@ -74,10 +73,10 @@ class MigrationRunner:
                     module.migrate()
 
                 self.mark_applied(migration_file.stem)
-                logger.info(f"Migratie succesvol: {migration_file.name}")
+                logger.info("Migratie succesvol: %s", migration_file.name)
                 executed += 1
             except Exception as e:
-                logger.error(f"Migratie gefaald {migration_file.name}: {e}")
+                logger.error("Migratie gefaald %s: %s", migration_file.name, e)
                 raise
 
         # Run built-in migrations
@@ -88,19 +87,38 @@ class MigrationRunner:
                 self.mark_applied("builtin")
                 executed += 1
             except Exception as e:
-                logger.error(f"Built-in migratie gefaald: {e}")
+                logger.error("Built-in migratie gefaald: %s", e)
                 raise
 
         return executed
 
 
-def run_migrations_on_startup():
-    """Convenience functie om migrations te runnen bij startup."""
-    runner = MigrationRunner(DB_PATH)
+def run_migrations_on_startup(db_path=None):
+    """Convenience functie om migrations te runnen bij startup.
+
+    Garandeert eerst dat het schema bestaat (nieuwe installs hebben nog
+    geen tabellen); daarna worden alle pending migraties uitgevoerd.
+
+    Args:
+        db_path: Optioneel pad naar de database (voor tests). Standaard
+            wordt de module-wide DB_PATH gebruikt — let op: de migratie-
+            scripts zelf importeren ook DB_PATH, dus bij een aangepast
+            pad moet ook saldoboek.core.database.DB_PATH gepatcht zijn.
+    """
+    from saldoboek.core.database import DatabaseManager
+
+    # DatabaseManager is idiootent: CREATE TABLE IF NOT EXISTS + indexes.
+    # Hierdoor hebben migraties altijd een geldig schema waarop draaien.
+    if db_path is not None:
+        db = DatabaseManager(db_path)
+    else:
+        db = DatabaseManager()
+
+    runner = MigrationRunner(db.db_path)
     count = runner.run_pending_migrations()
 
     if count > 0:
-        logger.info(f"{count} migratie(s) uitgevoerd")
+        logger.info("%d migratie(s) uitgevoerd", count)
     else:
         logger.debug("Geen pending migrations")
 

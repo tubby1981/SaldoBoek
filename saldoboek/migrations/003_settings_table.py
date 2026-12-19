@@ -1,73 +1,25 @@
 """
-Migratie 003: Voeg settings tabel toe en migreer interne IBANs.
+Migratie 003: Voeg settings tabel toe en detecteer interne IBANs.
 
 Dit script:
-1. Maakt de settings tabel aan
-2. Detecteert interne IBANs uit bestaande transacties
-3. Slaat ze op in de database
+1. Maakt de settings tabel aan (idiootent, met gebruiker_id)
+2. Detecteert interne IBANs uit bestaande 'Interne overboeking'-
+   transacties en slaat ze per gebruiker op in de settings tabel
+
+Eisen (zie docs/skills/upgrades-en-migraties.md):
+- Idiootent: veilig om meerdere malen uit te voeren
+- Commit alleen bij volledig succes
+- Geen print(); gebruik logging
 """
 
-import json
+import logging
 import sqlite3
 
-
-def migrate():
-    """Voer migratie 003 uit. Wordt aangeroepen door MigrationRunner."""
-    from saldoboek.core.database import DB_PATH
-
-    conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
-
-    print("=" * 60)
-    print("MIGRATIE 003: Settings tabel en interne IBANs")
-    print("=" * 60)
-
-    # Stap 1: Maak settings tabel (met gebruiker_id voor per-user settings)
-    print("\n[1] Settings tabel aanmaken...")
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS settings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            key TEXT NOT NULL,
-            value TEXT,
-            type TEXT DEFAULT 'string',
-            description TEXT,
-            gebruiker_id INTEGER,  -- NULL voor globale settings
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE(key, gebruiker_id)
-        )
-    """)
-    print("  Settings tabel aangemaakt/verified")
-
-    # Stap 2: Check of gebruiker_id kolom al bestaat en voeg toe als dat niet zo is
+logger = logging.getLogger(__name__)
 
 
-print("\n[2] Controleren of gebruiker_id kolom bestaat...")
-cur.execute("PRAGMA table_info(settings)")
-columns = [col[1] for col in cur.fetchall()]
-if "gebruiker_id" not in columns:
-    print("  gebruiker_id kolom ontbreekt, toevoegen...")
-    cur.execute("ALTER TABLE settings ADD COLUMN gebruiker_id INTEGER")
-    # Maak de unique constraint
-    cur.execute(
-        "CREATE UNIQUE INDEX IF NOT EXISTS idx_settings_key_gebruiker ON settings(key, gebruiker_id)"
-    )
-    print("  Kolom toegevoegd")
-else:
-    print("  Kolom already exists")
-
-# Stap 3: Haal alle gebruikers op
-print("\n[3] Gebruikers ophalen...")
-cur.execute("SELECT id, naam FROM gebruikers")
-gebruikers = cur.fetchall()
-print(f"  {len(gebruikers)} gebruiker(s) gevonden")
-
-# Stap 4: Detecteer interne IBANs per gebruiker
-print("\n[4] Interne IBANs detecteren per gebruiker...")
-
-for gebruiker_id, gebruiker_naam in gebruikers:
-    print(f"\n  Gebruiker: {gebruiker_naam} (ID: {gebruiker_id})")
-
-    # Haal alle unieke tegenrekeningen van Interne overboeking transacties voor deze gebruiker
+def _detecteer_interne_iban(cur, gebruiker_id):
+    """Detecteer interne (SNSB) IBANs uit interne overboekingen."""
     cur.execute(
         """
         SELECT DISTINCT tegenrekening
@@ -77,65 +29,88 @@ for gebruiker_id, gebruiker_naam in gebruikers:
           AND tegenrekening IS NOT NULL
           AND tegenrekening != ''
           AND tegenrekening NOT LIKE '%,%'
-    """,
+        """,
         (gebruiker_id,),
     )
-    candidate_ibans = [row[0] for row in cur.fetchall() if row[0]]
+    candidates = [row[0] for row in cur.fetchall() if row[0]]
+    return [iban for iban in candidates if "SNSB" in iban]
 
-    # Filter alleen SNSB IBANs
-    internal_ibans = [iban for iban in candidate_ibans if "SNSB" in iban]
 
-    print(f"    Gevonden {len(internal_ibans)} SNSB IBAN(s)")
-    for iban in internal_ibans:
-        print(f"      - {iban}")
+def migrate():
+    """Voer migratie 003 uit. Wordt aangeroepen door MigrationRunner."""
+    from saldoboek.core.database import DB_PATH
 
-    # Bepaal betaalrekening en spaarrekening
-    betaalrekening = None
-    spaarrekening = None
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        cur = conn.cursor()
 
-    for iban in internal_ibans:
-        if "NL93" in iban:
-            betaalrekening = iban
-        elif "NL89" in iban:
-            spaarrekening = iban
-
-    # Stap 5: Sla interne IBANs op per gebruiker
-    print(f"\n  Opslaan voor gebruiker {gebruiker_id}...")
-
-    if betaalrekening:
+        # Stap 1: Settings tabel (idiootent)
         cur.execute(
             """
-            INSERT OR REPLACE INTO settings (key, value, type, description, gebruiker_id, updated_at)
-            VALUES ('intern.betaalrekening', ?, 'string', 'IBAN betaalrekening voor interne overboekingen', ?, CURRENT_TIMESTAMP)
-        """,
-            (betaalrekening, gebruiker_id),
-        )
-        print(f"    Betaalrekening: {betaalrekening}")
-
-    if spaarrekening:
-        cur.execute(
+            CREATE TABLE IF NOT EXISTS settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                key TEXT NOT NULL,
+                value TEXT,
+                type TEXT DEFAULT 'string',
+                description TEXT,
+                gebruiker_id INTEGER,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(key, gebruiker_id)
+            )
             """
-            INSERT OR REPLACE INTO settings (key, value, type, description, gebruiker_id, updated_at)
-            VALUES ('intern.spaarrekening', ?, 'string', 'IBAN spaarrekening voor interne overboekingen', ?, CURRENT_TIMESTAMP)
-        """,
-            (spaarrekening, gebruiker_id),
         )
-        print(f"    Spaarrekening: {spaarrekening}")
 
-    if not betaalrekening and not spaarrekening:
-        print(f"    Geen interne IBANs gevonden")
+        # Stap 2: gebruiker_id kolom toevoegen als die ontbreekt
+        # (oude installaties met een eerdere settings-tabel)
+        columns = [col[1] for col in cur.execute("PRAGMA table_info(settings)")]
+        if "gebruiker_id" not in columns:
+            cur.execute("ALTER TABLE settings ADD COLUMN gebruiker_id INTEGER")
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_settings_key_gebruiker "
+                "ON settings(key, gebruiker_id)"
+            )
+            logger.info("Migratie 003: gebruiker_id kolom toegevoegd aan settings")
 
-# Stap 6: Verificatie
-print("\n[6] VERIFICATIE - Huidige settings:")
-cur.execute(
-    "SELECT key, value, gebruiker_id FROM settings WHERE key LIKE 'intern.%' ORDER BY gebruiker_id"
-)
-for row in cur.fetchall():
-    print(f"  {row[0]}: {row[1]} (gebruiker_id: {row[2]}")
+        # Stap 3+4: Detecteer en sla interne IBANs per gebruiker op
+        gebruikers = cur.execute("SELECT id, naam FROM gebruikers").fetchall()
+        logger.info("Migratie 003: %d gebruiker(s) gevonden", len(gebruikers))
 
-conn.commit()
-conn.close()
+        for gebruiker_id, gebruiker_naam in gebruikers:
+            interne_ibans = _detecteer_interne_iban(cur, gebruiker_id)
+            if not interne_ibans:
+                logger.info("  Gebruiker %s: geen interne IBANs gevonden", gebruiker_naam)
+                continue
 
-print("\n" + "=" * 60)
-print("MIGRATIE 003 VOLTOOID")
-print("=" * 60)
+            for iban in interne_ibans:
+                # De eerste gevonden betaalrekening-IBAN en de tweede
+                # spaarrekening-IBAN; volgorde is niet gegarandeerd, dus
+                # onbekende IBANs onder een generieke sleutel opslaan.
+                if "NL93" in iban:
+                    sleutel = "intern.betaalrekening"
+                elif "NL89" in iban:
+                    sleutel = "intern.spaarrekening"
+                else:
+                    sleutel = "intern.overig"
+
+                cur.execute(
+                    """
+                    INSERT OR REPLACE INTO settings
+                        (key, value, type, description, gebruiker_id, updated_at)
+                    VALUES (?, ?, 'string', ?, ?, CURRENT_TIMESTAMP)
+                    """,
+                    (
+                        sleutel,
+                        iban,
+                        "IBAN voor interne overboekingen (gedetecteerd bij migratie)",
+                        gebruiker_id,
+                    ),
+                )
+                logger.info("  Gebruiker %s: %s opgeslagen", gebruiker_naam, sleutel)
+
+        conn.commit()
+        logger.info("Migratie 003 voltooid")
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

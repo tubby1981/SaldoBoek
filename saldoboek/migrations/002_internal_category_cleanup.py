@@ -1,13 +1,26 @@
 """
-Migratie 002: Voeg 'Interne overboeking' toe en verwijder deprecated categorieën.
+Migratie 002: Voeg 'Interne overboeking' toe per gebruiker en ruim
+verouderde categorieën op.
 
 Dit script:
-1. Voegt 'Interne overboeking' toe aan categorieen tabel (type=intern)
-2. Verwijdert 'Sparen/Overboeken' en 'Overboekingen ontvangen' alleen als
-   er geen transacties meer aan gekoppeld zijn
+1. Voegt 'Interne overboeking' (type=intern) toe aan categorieen voor
+   elke gebruiker die deze nog niet heeft
+2. Verwijdert 'Sparen/Overboeken' en 'Overboekingen ontvangen' alleen
+   als er geen transacties meer aan gekoppeld zijn
+
+Eisen (zie docs/skills/upgrades-en-migraties.md):
+- Idiootent: veilig om meerdere malen uit te voeren
+- Commit alleen bij volledig succes
+- Geen print(); gebruik logging
 """
 
+import logging
 import sqlite3
+
+logger = logging.getLogger(__name__)
+
+NIEUWE_CATEGORIE = ("Interne overboeking", "intern", "Geldoverboeking tussen je eigen rekeningen")
+DEPRECATED_CATEGORIEN = ("Sparen/Overboeken", "Overboekingen ontvangen")
 
 
 def migrate():
@@ -15,69 +28,47 @@ def migrate():
     from saldoboek.core.database import DB_PATH
 
     conn = sqlite3.connect(DB_PATH)
-    cur = conn.cursor()
+    try:
+        cur = conn.cursor()
 
-    print("=" * 60)
-    print("MIGRATIE 002: Interne overboeking categorie + cleanup")
-    print("=" * 60)
+        # Stap 1: Voeg 'Interne overboeking' toe per gebruiker
+        logger.info("Migratie 002: interne categorie toevoegen per gebruiker")
+        gebruikers = cur.execute("SELECT id FROM gebruikers").fetchall()
+        for (gebruiker_id,) in gebruikers:
+            bestaand = cur.execute(
+                "SELECT 1 FROM categorieen WHERE naam = ? AND gebruiker_id = ?",
+                (NIEUWE_CATEGORIE[0], gebruiker_id),
+            ).fetchone()
+            if bestaand:
+                continue
+            cur.execute(
+                "INSERT INTO categorieen (naam, type, beschrijving, gebruiker_id) "
+                "VALUES (?, ?, ?, ?)",
+                NIEUWE_CATEGORIE + (gebruiker_id,),
+            )
+            logger.info("  Categorie toegevoegd voor gebruiker %d", gebruiker_id)
 
-    # Stap 1: Voeg 'Interne overboeking' toe aan categorieen tabel
-    print("\n[1] 'Interne overboeking' toevoegen aan categorieen tabel...")
+        # Stap 2: Verwijder verouderde categorieën alleen als ze leeg zijn
+        for cat_naam in DEPRECATED_CATEGORIEN:
+            aantal = cur.execute(
+                "SELECT COUNT(*) FROM transacties WHERE categorie = ?",
+                (cat_naam,),
+            ).fetchone()[0]
+            if aantal > 0:
+                logger.warning(
+                    "  '%s' behouden (%d transacties gekoppeld)", cat_naam, aantal
+                )
+                continue
+            cur.execute(
+                "DELETE FROM categorieen WHERE naam = ?", (cat_naam,)
+            )
+            if cur.rowcount:
+                logger.info("  Verwijderd: '%s' (%d rij(en))", cat_naam, cur.rowcount)
 
-    cur.execute("""
-        INSERT OR IGNORE INTO categorieen (naam, type, beschrijving)
-        VALUES ('Interne overboeking', 'intern', 'Geldoverboeking tussen je eigen rekeningen')
-    """)
-    if cur.rowcount > 0:
-        print(f"  Toegevoegd: {cur.rowcount} categorie")
-    else:
-        print("  Reeds aanwezig")
-
-    # Stap 2: Check of deprecated categorieën nog transacties hebben
-    print("\n[2] Controleren of deprecated categorieën nog transacties hebben...")
-
-    cur.execute(
-        "SELECT COUNT(*) FROM transacties WHERE categorie = 'Sparen/Overboeken'"
-    )
-    count_sparen = cur.fetchone()[0]
-    print(f"  Sparen/Overboeken: {count_sparen} transacties")
-
-    cur.execute(
-        "SELECT COUNT(*) FROM transacties WHERE categorie = 'Overboekingen ontvangen'"
-    )
-    count_overboekingen = cur.fetchone()[0]
-    print(f"  Overboekingen ontvangen: {count_overboekingen} transacties")
-
-    # Stap 3: Verwijder alleen als geen transacties
-    print("\n[3] Verwijder deprecated categorieën (indien leeg)...")
-
-    deprecated_cats = []
-    if count_sparen == 0:
-        deprecated_cats.append("Sparen/Overboeken")
-    else:
-        print(f"  ⚠️  'Sparen/Overboeken' behouden ({count_sparen} transacties)")
-
-    if count_overboekingen == 0:
-        deprecated_cats.append("Overboekingen ontvangen")
-    else:
-        print(
-            f"  ⚠️  'Overboekingen ontvangen' behouden ({count_overboekingen} transacties)"
-        )
-
-    for cat_naam in deprecated_cats:
-        cur.execute("DELETE FROM categorieen WHERE naam = ?", (cat_naam,))
-        print(f"  Verwijderd: {cat_naam} ({cur.rowcount} rij(en))")
-
-    conn.commit()
-
-    # Stap 4: Verificatie
-    print("\n[4] VERIFICATIE - Huidige interne categorieën:")
-    cur.execute("SELECT naam, type FROM categorieen WHERE type = 'intern'")
-    for row in cur.fetchall():
-        print(f"  {row}")
-
-    conn.close()
-
-    print("\n" + "=" * 60)
-    print("MIGRATIE 002 VOLTOOID")
-    print("=" * 60)
+        conn.commit()
+        logger.info("Migratie 002 voltooid")
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
