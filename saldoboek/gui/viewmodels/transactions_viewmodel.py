@@ -74,6 +74,10 @@ class TransactionsViewModel(QObject):
         self._gebruiker_id = gebruiker_id
         self._load_filter_options()
 
+    def get_gebruiker_id(self) -> int:
+        """Geef de huidige gebruiker ID."""
+        return self._gebruiker_id
+
     def _load_filter_options(self) -> None:
         """Laad beschikbare filter opties (jaren en categorieën)."""
         if not self._service or not self._gebruiker_id:

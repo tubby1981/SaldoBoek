@@ -111,8 +111,19 @@ class TransactionService:
 
         return result
 
-    def get_transactions(self, filters=None, gebruiker_id=None):
-        """Haal transacties op met optionele filters."""
+    def get_transactions(self, filters=None, gebruiker_id=None, exclude_storno=False):
+        """
+        Haal transacties op met optionele filters.
+
+        Args:
+            filters: Optionele dict met filter criteria (jaar, maand, categorie, etc.)
+            gebruiker_id: Gebruiker ID (optioneel)
+            exclude_storno: Als True, sluit gestorneerde transacties uit (gekoppelde
+                           transacties die samen €0 zijn)
+
+        Returns:
+            DataFrame met transacties
+        """
         query = "SELECT * FROM transacties WHERE 1=1"
         params = []
 
@@ -153,6 +164,18 @@ class TransactionService:
                 params.extend(
                     [zoek_like, zoek_like, zoek_like, zoek_like, zoek_like, zoek_like]
                 )
+
+        # Exclude storno transactions (linked pairs that sum to €0)
+        if exclude_storno:
+            storno_subquery = """
+                SELECT t1.id FROM transacties t1
+                JOIN transacties t2 ON t1.linked_transaction_id = t2.id
+                WHERE t1.gebruiker_id = ?
+                  AND t1.linked_transaction_id IS NOT NULL
+                  AND ABS(t1.bedrag + t2.bedrag) <= 0.01
+            """
+            query += f" AND id NOT IN ({storno_subquery})"
+            params.append(effective_gebruiker_id)
 
         query += " ORDER BY datum DESC"
 

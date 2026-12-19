@@ -3,6 +3,7 @@
 import logging
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -208,6 +209,15 @@ class TransactionsView(QWidget):
 
     def _setup_table(self):
         """Configureer de tabel eigenschappen."""
+        # Enable sorting
+        self._table.setSortingEnabled(True)
+        self._table.sortByColumn(
+            0, Qt.DescendingOrder
+        )  # Default: datum aflopend (nieuwste eerst)
+        self._table.setTextElideMode(
+            Qt.ElideRight
+        )  # Tekst afkappen met ... als te lang
+
         header = self._table.horizontalHeader()
         # Interactive allows user to resize columns with mouse
         header.setSectionResizeMode(0, QHeaderView.Interactive)
@@ -343,18 +353,45 @@ class TransactionsView(QWidget):
                 self._year_combo.setCurrentIndex(idx)
         self._year_combo.blockSignals(False)
 
-        # Categories - met (leeg) suffix voor categorieën zonder transacties
+        # Categories - met kleurcodering en icon prefix per type
+        # Type icons: 💰 inkomsten, 💸 uitgaven, 🔄 intern
         self._category_combo.blockSignals(True)
         self._category_combo.clear()
         self._category_combo.addItem("Alle")
+
+        # Define colors per type - gebruik RGB kleuren die goed werken in light EN dark mode
+        # Licht Groen: #16A34A (220, 100, 100) - donkerder voor betere zichtbaarheid
+        # Groen: #22C55E (34, 197, 94)
+        # Rood: #DC2626 (220, 38, 38)
+        # Grijs: #6B7280 (107, 114, 128)
+        type_colors = {
+            "inkomsten": QColor(34, 197, 94),  # Helder groen voor inkomsten
+            "uitgaven": QColor(220, 38, 38),  # Helder rood voor uitgaven
+            "intern": QColor(156, 163, 175),  # Licht grijs voor intern
+        }
+        type_icons = {
+            "inkomsten": "💰 ",
+            "uitgaven": "💸 ",
+            "intern": "🔄 ",
+        }
 
         for cat_name, tx_count, cat_type in categories_with_counts:
             if tx_count == 0:
                 display_text = f"{cat_name} (leeg)"
             else:
                 display_text = f"{cat_name} ({tx_count})"
+
+            # Add icon prefix
+            icon_prefix = type_icons.get(cat_type, "  ")
+            full_text = f"{icon_prefix}{display_text}"
+
             # Store userData voor de daadwerkelijke categorienaam
-            self._category_combo.addItem(display_text, cat_name)
+            index = self._category_combo.count()
+            self._category_combo.addItem(full_text, cat_name)
+
+            # Apply color based on type
+            color = type_colors.get(cat_type, QColor(0, 0, 0))
+            self._category_combo.model().item(index).setForeground(color)
 
         # Herstel selectie als deze nog bestaat
         if current_category and current_category != "Alle":
@@ -417,6 +454,10 @@ class TransactionsView(QWidget):
 
     def _render_page(self, page_data):
         """Render de huidige pagina met transacties."""
+        # Disable sorting tijdelijk om bug in PySide te voorkomen
+        was_sorting_enabled = self._table.isSortingEnabled()
+        self._table.setSortingEnabled(False)
+
         self._table.setUpdatesEnabled(False)
         self._table.setRowCount(len(page_data))
 
@@ -467,23 +508,48 @@ class TransactionsView(QWidget):
             bedrag = trans.get("bedrag", 0)
             bedrag_item = QTableWidgetItem(f"€{bedrag:,.2f}")
             if bedrag < 0:
-                bedrag_item.setForeground(Qt.red)
+                bedrag_item.setForeground(QColor(220, 38, 38))  # Rood voor uitgaven
             else:
-                bedrag_item.setForeground(Qt.darkGreen)
+                bedrag_item.setForeground(QColor(34, 197, 94))  # Groen voor inkomsten
             self._table.setItem(row, 5, bedrag_item)
 
             # Saldo
             saldo = trans.get("saldo_voor", 0)
             self._table.setItem(row, 6, QTableWidgetItem(f"€{saldo:,.2f}"))
 
-            # Categorie
+            # Categorie - met kleurcodering op basis van type
             categorie = str(trans.get("categorie", "Ongecategoriseerd"))
             categorie_item = QTableWidgetItem(categorie)
+
             if categorie == "Ongecategoriseerd":
-                categorie_item.setForeground(Qt.gray)
+                categorie_item.setForeground(QColor(156, 163, 175))  # Grijs
+            elif categorie == "Interne overboeking":
+                categorie_item.setForeground(QColor(156, 163, 175))  # Grijs
+                categorie_item.setText(f"🔄 {categorie}")
+            elif categorie in [
+                "Werk/Salaris",
+                "Uitkeringen",
+                "Toeslagen",
+                "Rente",
+                "Overig inkomsten",
+                "AOW/Pensioen",
+                "Terugbetalingen privé",
+                "Geschenken",
+                "Dividend",
+                "Verkoop",
+                "Terugbetalingen instantie",
+            ]:
+                categorie_item.setForeground(QColor(220, 100, 100))  # Helder groen
+            elif categorie in ["Sparen/Overboeken", "Overboekingen ontvangen"]:
+                # Legacy internal categories - also mark as grey
+                categorie_item.setForeground(QColor(156, 163, 175))
+
             self._table.setItem(row, 7, categorie_item)
 
         self._table.setUpdatesEnabled(True)
+        # Herstel sorting
+        self._table.setSortingEnabled(was_sorting_enabled)
+
         self._update_pagination_controls()
 
     def _update_pagination_controls(self):
@@ -643,7 +709,13 @@ class TransactionsView(QWidget):
             )
             return
 
-        dialog = EditCategoryDialog(transaction, categories, similar_df, self)
+        dialog = EditCategoryDialog(
+            transaction,
+            categories,
+            similar_df,
+            self,
+            gebruiker_id=self._viewmodel.get_gebruiker_id(),
+        )
         dialog.saved.connect(self._on_category_saved)
         dialog.exec()
 
