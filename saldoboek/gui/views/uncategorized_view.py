@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from saldoboek.services.settings_service import SettingsService
+
 logger = logging.getLogger(__name__)
 
 
@@ -153,6 +155,16 @@ class CategorizeDialog(QDialog):
         cat_layout.addStretch()
         layout.addLayout(cat_layout)
 
+        # Warning voor Interne overboeking (wordt zichtbaar bij selectie)
+        self._internal_warning = QLabel(
+            "⚠️ Let op: Controleer of dit daadwerkelijk een interne overboeking is!"
+        )
+        self._internal_warning.setStyleSheet("color: orange; font-weight: bold;")
+        self._internal_warning.setVisible(False)
+        layout.addWidget(self._internal_warning)
+
+        self._cat_combo.currentIndexChanged.connect(self._on_category_changed)
+
         # Regel toevoegen optie
         rule_frame = QFrame()
         rule_layout = QHBoxLayout(rule_frame)
@@ -216,6 +228,13 @@ class CategorizeDialog(QDialog):
         if checked:
             self._rule_input.setFocus()
             self._on_selection_changed()
+
+    def _on_category_changed(self, index):
+        """Toon waarschuwing bij selectie van 'Interne overboeking'."""
+        if index < 0:
+            return
+        selected_cat = self._cat_combo.currentData()
+        self._internal_warning.setVisible(selected_cat == "Interne overboeking")
 
     def _on_previous(self):
         """Handle vorige button."""
@@ -284,7 +303,14 @@ class EditCategoryDialog(QDialog):
         int, str, list, str
     )  # transaction_id, nieuwe_categorie, similar_ids, rule_zoekterm
 
-    def __init__(self, transaction, categories, similar_transactions=None, parent=None):
+    def __init__(
+        self,
+        transaction,
+        categories,
+        similar_transactions=None,
+        parent=None,
+        gebruiker_id=None,
+    ):
         """
         Initialiseer EditCategoryDialog.
 
@@ -293,6 +319,7 @@ class EditCategoryDialog(QDialog):
             categories: List van categorie tuples (naam, type, beschrijving)
             similar_transactions: DataFrame met vergelijkbare transacties of None
             parent: Parent widget
+            gebruiker_id: ID van de huidige gebruiker (voor per-user settings)
         """
         super().__init__(parent)
         self._transaction = transaction
@@ -301,6 +328,7 @@ class EditCategoryDialog(QDialog):
         self._current_category = transaction.get("categorie", "")
         self._similar_transactions = similar_transactions
         self._similar_ids = []
+        self._gebruiker_id = gebruiker_id
         if similar_transactions is not None and not similar_transactions.empty:
             self._similar_ids = similar_transactions["id"].tolist()
         self._setup_ui()
@@ -363,6 +391,24 @@ class EditCategoryDialog(QDialog):
         # Categorie dropdown - filter op type (inkomsten/uitgaven)
         cat_type = "inkomsten" if bedrag > 0 else "uitgaven"
         self._selected_categories = [c for c in self._categories if c[1] == cat_type]
+
+        # Voeg "Interne overboeking" toe als transactie naar interne rekening gaat
+        # OF als de huidige categorie al Interne overboeking is (zodat dropdown niet leeg is)
+        self._is_internal = False
+        tegenrekening = self._transaction.get("tegenrekening", "") or ""
+        settings = SettingsService(gebruiker_id=self._gebruiker_id)
+        if (
+            self._current_category == "Interne overboeking"
+            or settings.is_internal_transfer(
+                tegenrekening, gebruiker_id=self._gebruiker_id
+            )
+        ):
+            self._is_internal = True
+            intern_cats = [c for c in self._categories if c[1] == "intern"]
+            for cat_naam, cat_type, cat_desc in intern_cats:
+                if cat_naam == "Interne overboeking":
+                    self._selected_categories.append((cat_naam, cat_type, cat_desc))
+                    break
 
         cat_layout = QHBoxLayout()
         cat_layout.addWidget(QLabel("<b>Nieuwe categorie:</b>"))

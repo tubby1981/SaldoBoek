@@ -86,6 +86,13 @@ class StatisticsView(QWidget):
 
         layout.addWidget(header)
 
+        # Statuslabel voor foutmeldingen (verborgen tenzij er een fout is)
+        self._status_label = QLabel()
+        self._status_label.setWordWrap(True)
+        self._status_label.setStyleSheet("color: red;")
+        self._status_label.setVisible(False)
+        layout.addWidget(self._status_label)
+
         # Stats cards in a grid
         cards_frame = QFrame()
         cards_layout = QGridLayout(cards_frame)
@@ -395,7 +402,8 @@ class StatisticsView(QWidget):
     def _on_error(self, error_msg):
         """Handle error van ViewModel."""
         logger.error("Statistieken error: %s", error_msg)
-        self._monthly_label.setText(f"Fout: {error_msg}")
+        self._status_label.setText(f"Fout: {error_msg}")
+        self._status_label.setVisible(True)
 
     # User action handlers
 

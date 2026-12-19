@@ -1,10 +1,9 @@
 """ReportsView - Genereer en exporteer rapporten."""
 
 import logging
-import os
-import platform
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
@@ -162,22 +161,16 @@ class ReportsView(QWidget):
         self._viewmodel.generate_report(jaar, report_type)
 
     def _on_open_folder_clicked(self):
-        """Open de output folder via ViewModel."""
+        """Open de output folder via de standaard bestandsmanager."""
         folder = self._viewmodel.get_output_folder()
-        if os.path.exists(folder):
-            system = platform.system()
-            if system == "Windows":
-                os.startfile(folder)
-            elif system == "Darwin":
-                os.system(f"open '{folder}'")
-            else:
-                os.system(f"xdg-open '{folder}'")
+        if folder:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
 
     # Public methods
 
-    def set_gebruiker_id(self, gebruiker_id):
+    def set_gebruiker_id(self, gebruiker_id, gebruiker_naam=None):
         """Stel de gebruiker ID in via ViewModel."""
-        self._viewmodel.set_gebruiker_id(gebruiker_id)
+        self._viewmodel.set_gebruiker_id(gebruiker_id, gebruiker_naam)
 
     def set_transaction_service(self, service):
         """Stel de transaction service in via ViewModel."""

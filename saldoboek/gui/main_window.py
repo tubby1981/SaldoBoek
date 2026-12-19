@@ -1,13 +1,14 @@
 """SaldoBoek MainWindow - Hoofdvenster met menu navigatie."""
 
 import logging
-import os
 import shutil
 from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QMainWindow,
@@ -17,12 +18,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from saldoboek.config.settings_manager import SettingsManager
 from saldoboek.core.categorization import Categorizer
 from saldoboek.core.database import DatabaseManager
 from saldoboek.core.importer import TransactionImporter
+from saldoboek.gui.dialogs.settings_dialog import SettingsDialog
 from saldoboek.services.category_service import CategoryService
 from saldoboek.services.report_service import ReportService
 from saldoboek.services.transaction_service import TransactionService
+from saldoboek.services.user_service import UserService
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +53,8 @@ class MainWindow(QMainWindow):
     def _init_services(self):
         """Initialiseer services voor de GUI."""
         self._db = DatabaseManager()
+        self._settings = SettingsManager()
+        self._user_service = UserService(self._db)
         self._gebruiker_id = None
 
         self._categorizer = None
@@ -106,10 +112,11 @@ class MainWindow(QMainWindow):
         """
         from .dialogs.user_selection_dialog import UserSelectionDialog
 
-        dialog = UserSelectionDialog(self._db, self)
+        dialog = UserSelectionDialog(self._user_service, self)
         dialog.user_selected.connect(self._on_user_selected)
 
-        if dialog.exec() != dialog.accepted:
+        # Let op: vergelijk met de DialogCode, niet met het 'accepted'-signaal
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             if not wissel:
                 # Bij eerste keer starten: geen gebruiker geselecteerd, sluit app
                 logger.info("Geen gebruiker geselecteerd, sluit applicatie")
@@ -167,7 +174,10 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, lambda: self._views["categorieën"].load_categories())
         QTimer.singleShot(0, lambda: self._views["statistieken"].load_statistics())
         QTimer.singleShot(
-            0, lambda: self._views["rapportages"].set_gebruiker_id(self._gebruiker_id)
+            0,
+            lambda: self._views["rapportages"].set_gebruiker_id(
+                self._gebruiker_id, self._gebruiker_naam
+            ),
         )
 
     def _on_import_completed(self, aantal):
@@ -188,7 +198,9 @@ class MainWindow(QMainWindow):
             self._db, self._categorizer, self._importer, gebruiker_id
         )
         self._category_service = CategoryService(self._db, self._categorizer)
-        self._report_service = ReportService(self._db, self._transaction_service)
+        self._report_service = ReportService(
+            self._db, self._transaction_service, self._settings
+        )
 
         # Update window title with user name
         self.setWindowTitle(f"SaldoBoek - {gebruiker_naam}")
@@ -290,26 +302,11 @@ class MainWindow(QMainWindow):
 
         menu_opties.addSeparator()
 
-        # Thema submenu
-        theme_submenu = menu_opties.addMenu("&Thema")
-
-        from .app import ThemeManager
-
-        self._theme_actions = {}
-        for theme, label in [
-            (ThemeManager.THEME_AUTO, "&Automatisch (systeem)"),
-            (ThemeManager.THEME_LIGHT, "&Licht"),
-            (ThemeManager.THEME_DARK, "&Donker"),
-        ]:
-            act = QAction(label, self)
-            act.setCheckable(True)
-            act.setData(theme)
-            act.triggered.connect(self._on_theme_changed)
-            theme_submenu.addAction(act)
-            self._theme_actions[theme] = act
-
-        # Update checkmark voor huidige thema
-        self._update_theme_checkmarks()
+        # Instellingen (bevat nu Folders, Thema en andere opties)
+        settings_act = QAction("&Instellingen...", self)
+        settings_act.setStatusTip("Beheer applicatie-instellingen")
+        settings_act.triggered.connect(self._on_settings)
+        menu_opties.addAction(settings_act)
 
         # === Help Menu ===
         menu_help = menubar.addMenu("&Help")
@@ -457,10 +454,15 @@ class MainWindow(QMainWindow):
         if "transacties" not in self._views:
             return
 
+        # Gebruik ingesteld export pad (is al volledig, bv. Documenten/SaldoBoek/Exports)
+        default_dir = self._settings.get_export_path()
+        default_dir.mkdir(parents=True, exist_ok=True)
+        default_file = str(default_dir / "transacties.csv")
+
         filepath, _ = QFileDialog.getSaveFileName(
             self,
             "Exporteer Transacties",
-            os.path.expanduser("~/Documents/SaldoBoek/transacties.csv"),
+            default_file,
             "CSV Files (*.csv)",
         )
 
@@ -488,12 +490,16 @@ class MainWindow(QMainWindow):
     def _on_backup_database(self):
         """Maak een backup van de database."""
         timestamp = datetime.now().strftime("%Y%m%d")
+
+        # Gebruik ingesteld backup pad of fallback naar Documents/SaldoBoek/Backups
+        backup_dir = self._settings.get_backup_path()
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        default_file = str(backup_dir / f"backup_{self._gebruiker_naam}_{timestamp}.db")
+
         filepath, _ = QFileDialog.getSaveFileName(
             self,
             "Backup Maken",
-            os.path.expanduser(
-                f"~/Documents/SaldoBoek/backup_{self._gebruiker_naam}_{timestamp}.db"
-            ),
+            default_file,
             "Database Files (*.db)",
         )
 
@@ -512,10 +518,13 @@ class MainWindow(QMainWindow):
 
     def _on_restore_database(self):
         """Herstel database vanuit backup."""
+        # Gebruik ingesteld backup pad of fallback naar Documents/SaldoBoek/Backups
+        default_dir = str(self._settings.get_backup_path())
+
         filepath, _ = QFileDialog.getOpenFileName(
             self,
             "Backup Herstellen",
-            os.path.expanduser("~/Documents/SaldoBoek/"),
+            default_dir,
             "Database Files (*.db)",
         )
 
@@ -550,6 +559,216 @@ class MainWindow(QMainWindow):
     def _on_wissel_gebruiker(self):
         """Wissel naar een andere gebruiker."""
         self._show_user_selection(wissel=True)
+
+    def _on_settings(self):
+        """Toon dialoog voor applicatie-instellingen."""
+        dialog = SettingsDialog(
+            self, gebruiker_id=self._gebruiker_id, settings_manager=self._settings
+        )
+        dialog.settings_changed.connect(self._on_settings_changed)
+        dialog.exec()
+
+    def _on_settings_changed(self):
+        """Handle settings changed - pas thema direct toe."""
+        from PySide6.QtWidgets import QApplication
+
+        from saldoboek.gui.app import ThemeManager
+
+        app = QApplication.instance()
+        theme = ThemeManager.get_theme()
+        ThemeManager.set_theme(theme, app)
+
+    def _on_folders_settings(self):
+        """Toon dialoog voor folder instellingen."""
+        from pathlib import Path
+
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QDialog,
+            QHBoxLayout,
+            QLabel,
+            QLineEdit,
+            QPushButton,
+            QVBoxLayout,
+        )
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Folders Instellen")
+        dialog.setMinimumWidth(500)
+        layout = QVBoxLayout(dialog)
+        layout.setSpacing(15)
+
+        # Detectgede folders info
+        detected = self._settings.get_detected_documents_path()
+        detected_label = QLabel(f"<i>Automatisch gedetecteerd: {detected}</i>")
+        detected_label.setStyleSheet("color: gray;")
+        layout.addWidget(detected_label)
+
+        # Export folder
+        export_layout = QHBoxLayout()
+        export_layout.addWidget(QLabel("<b>Export folder:</b>"))
+        export_input = QLineEdit()
+        export_input.setText(str(self._settings.get_export_path()))
+        export_input.setMinimumWidth(300)
+        export_layout.addWidget(export_input)
+        export_browse_btn = QPushButton("Bladeren...")
+        export_browse_btn.clicked.connect(
+            lambda: self._browse_folder(export_input, dialog)
+        )
+        export_layout.addWidget(export_browse_btn)
+        layout.addLayout(export_layout)
+
+        # Backup folder
+        backup_layout = QHBoxLayout()
+        backup_layout.addWidget(QLabel("<b>Backup folder:</b>"))
+        backup_input = QLineEdit()
+        backup_input.setText(str(self._settings.get_backup_path()))
+        backup_input.setMinimumWidth(300)
+        backup_layout.addWidget(backup_input)
+        backup_browse_btn = QPushButton("Bladeren...")
+        backup_browse_btn.clicked.connect(
+            lambda: self._browse_folder(backup_input, dialog)
+        )
+        backup_layout.addWidget(backup_browse_btn)
+        layout.addLayout(backup_layout)
+
+        # Backup enabled checkbox
+        backup_enabled_cb = QCheckBox("Automatsiche database backup inschakelen")
+        backup_enabled_cb.setChecked(self._settings.is_backup_enabled())
+        layout.addWidget(backup_enabled_cb)
+
+        # Buttons
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+
+        reset_btn = QPushButton("Reset naar Defaults")
+        reset_btn.clicked.connect(
+            lambda: self._reset_folder_settings(
+                export_input, backup_input, backup_enabled_cb, detected
+            )
+        )
+        btn_layout.addWidget(reset_btn)
+
+        cancel_btn = QPushButton("Annuleren")
+        cancel_btn.clicked.connect(dialog.reject)
+        btn_layout.addWidget(cancel_btn)
+
+        save_btn = QPushButton("Opslaan")
+        save_btn.setDefault(True)
+        save_btn.clicked.connect(
+            lambda: self._save_folder_settings(
+                export_input.text(),
+                backup_input.text(),
+                backup_enabled_cb.isChecked(),
+                dialog,
+            )
+        )
+        btn_layout.addWidget(save_btn)
+
+        layout.addLayout(btn_layout)
+        dialog.exec()
+
+    def _browse_folder(self, line_edit, parent_dialog):
+        """Open folder browser dialog."""
+        from PySide6.QtWidgets import QFileDialog
+
+        folder = QFileDialog.getExistingDirectory(
+            parent_dialog,
+            "Selecteer Folder",
+            str(self._settings.get_export_path()),
+            QFileDialog.Option.ShowDirsOnly,
+        )
+        if folder:
+            line_edit.setText(folder)
+
+    def _reset_folder_settings(
+        self, export_input, backup_input, backup_enabled_cb, detected_path
+    ):
+        """Reset folder settings to auto-detected defaults."""
+        saldoboek_folder = detected_path / "SaldoBoek"
+        export_input.setText(str(saldoboek_folder / "Exports"))
+        backup_input.setText(str(saldoboek_folder / "Backups"))
+        backup_enabled_cb.setChecked(True)
+
+    def _save_folder_settings(self, export_path, backup_path, backup_enabled, dialog):
+        """Save folder settings."""
+        try:
+            export_path = Path(export_path).expanduser()
+            backup_path = Path(backup_path).expanduser()
+
+            # Check which folders don't exist
+            missing_folders = []
+            if not export_path.exists():
+                missing_folders.append(f"Export: {export_path}")
+            if not backup_path.exists():
+                missing_folders.append(f"Backup: {backup_path}")
+
+            # If folders are missing, ask user
+            if missing_folders:
+                msg = (
+                    "De volgende folders bestaan nog niet:\n\n"
+                    + "\n".join(missing_folders)
+                    + "\n\n"
+                    "Wil je deze aanmaken?"
+                )
+                reply = QMessageBox.question(
+                    self,
+                    "Folders Aanmaken",
+                    msg,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.Yes,
+                )
+                if reply != QMessageBox.StandardButton.Yes:
+                    return  # User cancelled
+
+                # Create missing folders
+                if not export_path.exists():
+                    export_path.mkdir(parents=True, exist_ok=True)
+                if not backup_path.exists():
+                    backup_path.mkdir(parents=True, exist_ok=True)
+
+            # Save settings
+            self._settings.set_export_path(export_path)
+            self._settings.set_backup_path(backup_path)
+            self._settings.set_backup_enabled(backup_enabled)
+
+            dialog.accept()
+            QMessageBox.information(
+                self,
+                "Instellingen Opgeslagen",
+                f"Folders zijn opgeslagen:\n\n"
+                f"Export: {export_path}\n"
+                f"Backup: {backup_path}\n\n"
+                f"Deze instellingen blijven bewaard bij het opnieuw openen.",
+            )
+        except Exception as e:
+            logger.error("Fout bij opslaan folder settings: %s", e)
+            QMessageBox.warning(self, "Fout", f"Kon instellingen niet opslaan:\n{e}")
+
+    def closeEvent(self, event):
+        """
+        Handle window close event.
+
+        Clean up any background workers before closing.
+        """
+        logger.info("SaldoBoek wordt afgesloten...")
+
+        # Stop report worker if running
+        reports_vm = self._viewmodels.get("rapportages")
+        if (
+            reports_vm
+            and reports_vm._worker is not None
+            and reports_vm._worker.isRunning()
+        ):
+            logger.info("Stop actieve rapport worker...")
+            reports_vm._worker.quit()
+            reports_vm._worker.wait(1000)  # Wait max 1 second
+            if reports_vm._worker.isRunning():
+                reports_vm._worker.terminate()
+                reports_vm._worker.wait(500)
+
+        event.accept()
+        logger.info("SaldoBoek afgesloten")
 
     def _on_show_about(self):
         """Toon over dialoog."""

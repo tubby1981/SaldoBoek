@@ -1,6 +1,8 @@
 """UserSelectionDialog - Dialoog voor gebruiker selecteren of aanmaken"""
 
-from PySide6.QtCore import Signal
+import logging
+
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -14,14 +16,17 @@ from PySide6.QtWidgets import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 class UserSelectionDialog(QDialog):
     """Dialoogvenster voor gebruiker selecteren of aanmaken."""
 
     user_selected = Signal(int, str)  # gebruiker_id, gebruiker_naam
 
-    def __init__(self, db_manager, parent=None):
+    def __init__(self, user_service, parent=None):
         super().__init__(parent)
-        self._db = db_manager
+        self._service = user_service
         self.setWindowTitle("Gebruiker Selecteren")
         self.setMinimumSize(500, 400)
         self.setModal(True)
@@ -79,10 +84,22 @@ class UserSelectionDialog(QDialog):
     def _load_users(self):
         """Laad alle gebruikers in de lijst."""
         self._user_list.clear()
-        users = self._db.get_all_users()
+        try:
+            users = self._service.get_all_users()
+        except Exception:
+            logger.exception("Laden van gebruikers mislukt")
+            QMessageBox.critical(
+                self, "Fout", "Kan de gebruikerslijst niet laden. Sluit de app en probeer opnieuw."
+            )
+            return
 
         for user_id, naam in users:
-            self._user_list.addItem(f"{naam} ({user_id})")
+            item_text = f"{naam} ({user_id})"
+            # Bewaar de ID in het item zelf; nooit uit weergavetekst parsen
+            self._user_list.addItem(item_text)
+            self._user_list.item(self._user_list.count() - 1).setData(
+                Qt.UserRole, user_id
+            )
 
         if users:
             self._user_list.setCurrentRow(0)
@@ -102,14 +119,20 @@ class UserSelectionDialog(QDialog):
             QMessageBox.warning(self, "Geen gebruiker", "Selecteer een gebruiker.")
             return
 
-        text = current_item.text()
-        # Parse: "Naam (id)"
-        parts = text.rstrip(")").split(" (")
-        if len(parts) == 2:
-            gebruiker_naam = parts[0]
-            gebruiker_id = int(parts[1])
-            self.user_selected.emit(gebruiker_id, gebruiker_naam)
-            self.accept()
+        gebruiker_id = current_item.data(Qt.UserRole)
+        if gebruiker_id is None:
+            QMessageBox.warning(
+                self, "Fout", "Kan de gebruikers-ID niet bepalen. Selecteer opnieuw."
+            )
+            return
+
+        # Naam zonder "(id)"-suffix terugzien voor de titelbalk
+        weergave = current_item.text()
+        suffix = f" ({gebruiker_id})"
+        gebruiker_naam = weergave[: -len(suffix)] if weergave.endswith(suffix) else weergave
+
+        self.user_selected.emit(int(gebruiker_id), gebruiker_naam)
+        self.accept()
 
     def _on_add_user(self):
         """Handle nieuwe gebruiker toevoegen."""
@@ -119,11 +142,19 @@ class UserSelectionDialog(QDialog):
             QMessageBox.warning(self, "Lege naam", "Voer een naam in.")
             return
 
-        self._db.create_user(naam)
+        try:
+            self._service.create_user(naam)
+        except Exception:
+            logger.exception("Aanmaken van gebruiker '%s' mislukt", naam)
+            QMessageBox.critical(
+                self, "Fout", f"Gebruiker '{naam}' kan niet worden aangemaakt."
+            )
+            return
+
         self._new_user_input.clear()
         self._load_users()
 
-        # Selecteer de nieuwe gebruiker
+        # Selecteer de nieuwe gebruiker op basis van opgeslagen naam
         for i in range(self._user_list.count()):
             item = self._user_list.item(i)
             if item.text().startswith(f"{naam} ("):
