@@ -40,7 +40,21 @@ Het formaat is gebaseerd op [Keep a Changelog](https://keepachangelog.com/nl-NL/
   `gebruiker_id` ontbrak); nieuwe migratie 004 garandeert de categorie ook
   op installaties waar 002 als toegepast gemarkeerd staat; migration-runner
   garandeert nu eerst het schema (werkte ook op verse installaties)
-- **Opruiming** - debug-scripts `debug_db.py` en `fix_datas.py` verwijderd
+- **Categoriseer-acties op ID** - categorie-updates gebruiken de primary key
+  i.p.v. (datum, omschrijving, bedrag); voorkomt dat duplicaten onterecht
+  worden bijgewerkt
+- **Import bevroest de UI niet meer** - import draait nu in een worker-thread
+  met voortgangsberichten
+- **Instellingen-dialoog** - themakeuze is nu een preview; "Annuleren" zet
+  het opgeslagen thema terug (werd meteen definitief toegepast)
+- **Transactiekoppeling** - signaal-lek in de koppel-dialoog verholpen
+  (disconnect bij sluiten + deleteLater); dubbele afhandeling verwijderd
+- **Kleurcodering categorieën** - gebaseerd op categorie-type uit de
+  viewmodel i.p.v. een hardgekelde lijst in de view (was ook felrood i.p.v.
+  groen voor inkomsten)
+- **Opruiming** - debug-scripts `debug_db.py` en `fix_datas.py` verwijderd;
+  dode code uit viewmodels/services verwijderd (bank-combobox, cancel,
+  open-folder, `os.system`-injectie-risico)
 
 ### Bekende problemen (zie docs/REFACTOR-PLAN.md)
 - Geldbedragen nog als float opgeslagen (Decimal-migratie gepland)

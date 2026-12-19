@@ -77,12 +77,13 @@ in de GUI-laag (enige uitzondering was `gui/app.py`, inmiddels gefixt).
 | 5 | 🟠 | `statistics_view.py` L398 | `_monthly_label` bestaat niet | ✅ Gefixt (statuslabel toegevoegd) |
 | 6 | 🟠 | `reports_view.py` L164-174 | `os.system(f"open '{folder}'")` — shell-injectie-risico | ✅ Gefixt (`QDesktopServices`) |
 | 7 | 🟠 | `import_viewmodel.py` L98-124 | Import blokkeert de main thread (UI bevriest) | ⏳ Open — worker-QThread nodig |
-| 8 | 🟠 | `transactions_view.py` L529-542 | Hardgekelde lijst inkomsten-categorieën in view (business logic + comment zegt "groen" maar kleur is rood) | ⏳ Open |
-| 9 | 🟠 | `transactions_view.py` L866 | `LinkTransactionsDialog` disconnected nooit van viewmodel-signaal (lek + dubbele afhandeling) | ⏳ Open |
-| 10 | 🟡 | `reports_viewmodel.py` L16/L214 | `finished`-signaal shadowt `QThread.finished`; `cancel_generation()` werkt niet (geen event-loop) | ⏳ Open |
-| 11 | 🟡 | `settings_dialog.py` L269-276 | Thema direct toegepast vóór "Opslaan"; Annuleren draait niet terug | ⏳ Open |
-| 12 | 🟡 | `categories_viewmodel.py` elke mutatie | Volledige `load_all()` (3 DB-roundtrips) na elke mutatie | ⏳ Open |
-| 13 | 🟡 | `uncategorized_view.py` L813 | View greept in `viewmodel._transactions` (private) | ⏳ Open — publieke accessor toevoegen |
+| 7 | 🟠 | `import_viewmodel.py` L98-124 (+ `import_view.py` L191-199) — import blokkeert de main thread (UI bevriest) | ✅ Gefixt (`ImportWorker` QThread) |
+| 8 | 🟠 | `transactions_view.py` L529-542 — hardgekelde lijst inkomsten-categorieën in view (business logic + comment zegt "groen" maar kleur is rood) | ✅ Gefixt (type-map uit viewmodel) |
+| 9 | 🟠 | `transactions_view.py` L866 — `LinkTransactionsDialog` disconnected nooit van viewmodel-signaal (lek + dubbele afhandeling) | ✅ Gefixt (`done()`-disconnect + deleteLater) |
+| 10 | 🟡 | `reports_viewmodel.py` L16/L214 — `finished`-signaal shadowt `QThread.finished`; `cancel_generation()` werkt niet (geen event-loop) | ✅ Gefixt (`completed`-signaal; dode cancel/open-folder verwijderd) |
+| 11 | 🟡 | `settings_dialog.py` L269-276 — thema direct toegepast vóór "Opslaan"; Annuleren draait niet terug | ✅ Gefixt (preview + herstel bij annuleren) |
+| 12 | 🟡 | `categories_viewmodel.py` elke mutatie — volledige `load_all()` (3 DB-roundtrips) na elke mutatie | ⏳ Open |
+| 13 | 🟡 | `uncategorized_view.py` L813 — view greept in `viewmodel._transactions` (private) | ✅ Gefixt (`get_transactions()`-accessor) |
 | 14 | 🟢 | `uncategorized_view.py` L26/L392 | `SettingsService.is_internal_transfer()` direct in view (laagenschending, mild) | ⏳ Open |
 | 15 | 🟢 | widgets/ | `BedragLabel`, `CategoryComboBox`, `LoadingOverlay` worden nergens gebruikt | ⏳ Adopteren of verwijderen |
 

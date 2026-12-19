@@ -24,6 +24,9 @@ P1 = deze sprint, P2 = volgende, P3 = wanneer tijd.
 | `DatabaseManager.get_user_id` (L423-429) | 0 callers |
 | `DatabaseManager.get_transaction_by_id` (L596-608) | 0 callers |
 | `TransactionService.get_categories_for_transaction` (L196-203) | 0 callers + bug (`self._db.gebruiker_id` bestaat niet) |
+| ~~`ImportViewModel._bank_type` / `set_bank_type` + dode slots~~ | ✅ Verwijderd (december 2026); ook bank-combobox uit import_view |
+| ~~`ReportsViewModel.output_folder_requested` + `open_output_folder` + `cancel_generation`~~ | ✅ Verwijderd (december 2026); view opent map via QDesktopServices |
+| ~~`ReportService.open_output_folder`~~ | ✅ Verwijderd (december 2026) — lost ook het os.system-injectie-risico op |
 | `SettingsManager.get_intern_ibans` / `get_all_intern_ibans` / `set_intern_iban` / `is_internal_transfer` (L264-316) | GUI gebruikt `SettingsService` |
 | `SettingsManager.get_export_format` / `set_export_format` (L247-256) | 0 callers |
 | `SettingsManager.reset_to_defaults` (L318-320) | 0 callers |
@@ -71,10 +74,12 @@ P1 = deze sprint, P2 = volgende, P3 = wanneer tijd.
 4. **CLI uit core** (zie Deel A) — core returned data/exceptions, UI doet IO.
 5. **Één settings-backend** kiezen (aanbeveling: DB `SettingsService`);
    `SettingsManager`-duplicaten en QSettings-thema fuseren.
-6. **`update_transaction_category` op ID** i.p.v. `(datum, omschrijving, bedrag)`.
-7. **GUI top-issues** uit `ANALYSE.md` §3.2 (#7 t/m #15): import op worker-
-   thread, hardcoded inkomstenlijst, signaal-lek in `LinkTransactionsDialog`,
-   thema-annulering, publieke list-accessor in `UncategorizedViewModel`.
+6. ~~**`update_transaction_category` op ID** i.p.v. `(datum, omschrijving, bedrag)`~~
+   ✅ **GEDAAN** (december 2026): Categorizer prefereert ID; alle
+   category_service-paden geven `id` door; legacy-fallback gelogd.
+7. **GUI top-issues** uit `ANALYSE.md` §3.2: #7 t/m #11 en #13 ✅ gefixt
+   (december 2026); nog open: #12 (load_all na mutatie), #14 (SettingsService
+   in view), #15 (dode widgets adopteren/verwijderen).
 
 ### P2 — volgende sprint
 8. **SQL/shell-injectie opschonen**: `LIMIT {…}` parametriseren;
